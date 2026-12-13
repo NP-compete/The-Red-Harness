@@ -35,7 +35,7 @@
     "@fastify/oauth2": "8.3.1",
     "@fastify/rate-limit": "11.2.1",
     "@fastify/session": "11.1.4",
-    "@fastify/static": "10.1.6",
+    "@fastify/static": "10.1.12",
     "@fastify/url-data": "6.0.5",
     "@langchain/core": "1.2.17",
     "@langchain/langgraph-sdk": "1.12.3",
