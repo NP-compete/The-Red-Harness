@@ -267,6 +267,13 @@ middleware:
         risk: medium
         reason: "Keeps running after this conversation ends"
 
+      # One approval covers everything the other agent then does, with
+      # its own tools, in the folder it was given.
+      - tools: ["run_coding_agent"]
+        decision: ask
+        risk: high
+        reason: "Another agent will edit files and may run commands on this machine"
+
       # Stopping one is the opposite, and it needs saying explicitly:
       # nothing above matches `cancel_*`, so without this the platform
       # default applies and the agent asks permission to stop

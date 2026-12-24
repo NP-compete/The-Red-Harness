@@ -421,6 +421,10 @@ async def agent(runtime: ServerRuntime) -> Any:
 
     all_available_tools.extend(build_background_tools())
 
+    from agent.src.coding.tools import build_coding_tools
+
+    all_available_tools.extend(build_coding_tools())
+
     from agent.src.capability import (
         enforce_capability,
         resolve_capability_manifest,

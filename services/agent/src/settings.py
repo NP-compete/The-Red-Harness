@@ -441,6 +441,15 @@ class Settings(BaseSettings):
 
     MCP_TOKEN_ENCRYPTION_KEY: Optional[str] = Field(default=None, repr=False)
     MCP_TOKEN_ENCRYPTION_KEY_PREVIOUS: Optional[str] = Field(default=None, repr=False)
+    #: The one folder coding agents may be sent to work under. Unset, the
+    #: agent has no way to start one.
+    CODING_AGENT_DIR: Optional[str] = Field(default=None)
+    #: Each agent's command; the task arrives on stdin. Set here and not in
+    #: agent.yaml, which can be edited over HTTP.
+    CODING_AGENTS: dict[str, str] = Field(
+        default={"claude-code": "claude -p --permission-mode acceptEdits"}
+    )
+    CODING_AGENT_TIMEOUT_SECONDS: int = Field(default=1800, gt=0)
     #: A stdio server is a command run on this host, and `mcp.json` can
     #: be edited over HTTP, so running them is a deployment decision.
     MCP_STDIO_ENABLED: bool = Field(default=False)

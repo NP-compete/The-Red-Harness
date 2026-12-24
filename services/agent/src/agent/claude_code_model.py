@@ -139,7 +139,7 @@ class ClaudeCodeModel(BaseChatModel):
                     text=True,
                     timeout=self.timeout_seconds,
                     cwd=empty,
-                    env=_environment(),
+                    env=child_environment(),
                 )
             except FileNotFoundError as missing:
                 raise LLMError(f"'{self.command}' is not installed") from missing
@@ -159,7 +159,7 @@ class ClaudeCodeModel(BaseChatModel):
         return reply
 
 
-def _environment() -> dict[str, str]:
+def child_environment() -> dict[str, str]:
     """The part of our environment the child needs."""
     return {
         name: value
