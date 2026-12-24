@@ -41,7 +41,7 @@ def _warm_models() -> bool:
         logger.info(
             "Warmed orchestrator model: %s (provider: %s)",
             orch_spec.name,
-            orch_spec.provider.value,
+            orch_spec.provider_name,
         )
 
         for name, cfg in agent_config.get_all_subagent_configs().items():

@@ -5,10 +5,9 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+from agent.aegra import knowledge_routes
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from agent.aegra import knowledge_routes
 
 
 @pytest.fixture
@@ -107,14 +106,14 @@ class TestTheModelCallIsReal:
         built.invoke.return_value = SimpleNamespace(content="tightened")
 
         with patch(
-            "agent.src.cache.model_cache.get_or_create_model",
+            "agent.src.cache.model_cache.get_or_create_model_from_spec",
             return_value=built,
         ) as factory:
             answer = knowledge_routes._ask_model("rewrite this")
 
         assert answer == "tightened"
         assert built.invoke.call_args[0][0] == "rewrite this"
-        assert factory.call_args.kwargs["model_name"]
+        assert factory.call_args.args[0].name
 
     def test_a_reply_with_no_content_becomes_an_empty_string(self):
         from types import SimpleNamespace
@@ -124,7 +123,7 @@ class TestTheModelCallIsReal:
         built.invoke.return_value = SimpleNamespace(content=None)
 
         with patch(
-            "agent.src.cache.model_cache.get_or_create_model",
+            "agent.src.cache.model_cache.get_or_create_model_from_spec",
             return_value=built,
         ):
             assert knowledge_routes._ask_model("rewrite this") == ""

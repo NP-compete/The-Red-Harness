@@ -25,8 +25,11 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import math
 import os
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -43,7 +46,12 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from protocol import ProtocolError, code_in, conversation  # noqa: E402
+from protocol import (  # noqa: E402
+    ProtocolError,
+    as_one_message,
+    code_in,
+    conversation,
+)
 
 #: Where `appworld download data` put its world.
 #:
@@ -58,6 +66,7 @@ APPWORLD_ROOT = Path(os.environ.get("APPWORLD_ROOT", HERE.parent))
 AGENT = os.environ.get("BENCH_AGENT_URL", "http://agent.localhost:8081")
 AGENT_HOST = os.environ.get("BENCH_AGENT_HOST", "")
 USER = os.environ.get("BENCH_USER", "appworld-bench")
+CLAUDE = os.environ.get("CLAUDE_BIN", "claude")
 
 
 @dataclass
@@ -70,6 +79,106 @@ class Outcome:
     completed: bool
     passed: bool | None
     error: str
+    agent: str = "harness"
+    opening: str = "turns"
+    tokens_in: int = 0
+    tokens_out: int = 0
+    #: Dollars, only where the agent reports them. 0.0 is "not said".
+    cost: float = 0.0
+
+
+@dataclass
+class Spent:
+    """What one conversation has used so far."""
+
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost: float = 0.0
+
+
+class Harness:
+    """One conversation with this harness, over HTTP."""
+
+    def __init__(self, task_id: str, model: str) -> None:
+        """Open a thread. The model is the deployment's, not ours to pick."""
+        self.spent = Spent()
+        opened = _call("/threads", {"metadata": {"appworld_task": task_id}}, 60)
+        self._thread: str = opened["thread_id"]
+
+    def ask(self, message: list[dict] | str, wall: int) -> str:
+        """One turn."""
+        payload = _ask(self._thread, message, wall)
+        # The whole conversation comes back each turn, so this is a
+        # total to replace, not a delta to add. Subagents' own calls
+        # are not in it.
+        used = [m.get("usage_metadata") or {} for m in payload.get("messages") or []]
+        self.spent = Spent(
+            sum(u.get("input_tokens", 0) for u in used),
+            sum(u.get("output_tokens", 0) for u in used),
+        )
+        return _text(payload)
+
+
+class ClaudeCode:
+    """One conversation with Claude Code, headless.
+
+    `--safe-mode` leaves out this machine's plugins, hooks, skills and
+    CLAUDE.md, and no tools are given: the REPL is the only way to act,
+    as it is for the harness.
+    """
+
+    def __init__(self, task_id: str, model: str) -> None:
+        """Start with no session; the first reply names one."""
+        self.spent = Spent()
+        self._model = model
+        self._session = ""
+
+    def ask(self, message: list[dict] | str, wall: int) -> str:
+        """One turn."""
+        command = [CLAUDE, "-p", "--safe-mode", "--strict-mcp-config"]
+        command += ["--tools", "", "--output-format", "json"]
+        if self._model:
+            command += ["--model", self._model]
+        if self._session:
+            command += ["--resume", self._session]
+        try:
+            ran = subprocess.run(
+                command,
+                input=str(message),
+                capture_output=True,
+                text=True,
+                timeout=wall,
+                cwd=tempfile.gettempdir(),
+            )
+        except subprocess.TimeoutExpired as late:
+            raise TimeoutError(f"no answer in {wall}s") from late
+        try:
+            reply = json.loads(ran.stdout)
+        except ValueError as broke:
+            said = (ran.stderr or ran.stdout).strip()[-200:]
+            raise OSError(f"claude exited {ran.returncode}: {said}") from broke
+        if reply.get("is_error"):
+            raise OSError(f"claude: {str(reply.get('result'))[:200]}")
+
+        self._session = reply["session_id"]
+        used = reply.get("usage") or {}
+        self.spent.tokens_in += sum(
+            used.get(key) or 0
+            for key in (
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+            )
+        )
+        self.spent.tokens_out += used.get("output_tokens") or 0
+        self.spent.cost += reply.get("total_cost_usd") or 0.0
+        return str(reply.get("result") or "")
+
+
+AGENTS: dict[str, type[Harness] | type[ClaudeCode]] = {
+    "harness": Harness,
+    "claude-code": ClaudeCode,
+}
 
 
 def _headers() -> dict[str, str]:
@@ -108,22 +217,33 @@ def _text(payload: dict) -> str:
     return str(content or "")
 
 
-def _ask(thread_id: str, message: list[dict] | str, wall: int) -> str:
+def _ask(thread_id: str, message: list[dict] | str, wall: int) -> dict:
     """One turn. A list is sent as-is; a string is one human turn."""
     messages = (
         message
         if isinstance(message, list)
         else [{"role": "human", "content": message}]
     )
-    payload = _call(
+    return _call(
         f"/threads/{thread_id}/runs/wait",
         {"assistant_id": "agent", "input": {"messages": messages}},
         timeout=wall,
     )
-    return _text(payload)
 
 
-def _attempt(job: tuple[str, int, int, str]) -> "Outcome":
+@dataclass(frozen=True)
+class Setup:
+    """What every task in a run shares. Pickled to worker processes."""
+
+    steps: int
+    wall: int
+    experiment: str
+    agent: str = "harness"
+    model: str = ""
+    opening: str = "turns"
+
+
+def _attempt(job: tuple[str, Setup]) -> "Outcome":
     """One task, never raising.
 
     Module level and taking a single tuple, because a worker
@@ -131,14 +251,23 @@ def _attempt(job: tuple[str, int, int, str]) -> "Outcome":
     arguments fails with "Can't get local object
     'main.<locals>.attempt'" the moment it is submitted.
     """
-    task_id, steps, wall, experiment = job
+    task_id, setup = job
     try:
-        return run_task(task_id, steps=steps, wall=wall, experiment=experiment)
+        return run_task(task_id, setup)
     except Exception as broke:  # noqa: BLE001
         # Recorded and carried on. One unreachable agent, one
         # malformed response or one bad task is not a reason to
         # discard the rest of the split.
-        return Outcome(task_id, 0, 0.0, False, None, f"runner: {broke}")
+        return Outcome(
+            task_id,
+            0,
+            0.0,
+            False,
+            None,
+            f"runner: {broke}",
+            setup.agent,
+            setup.opening,
+        )
 
 
 def _child(root: str) -> None:
@@ -154,12 +283,12 @@ def _child(root: str) -> None:
     appworld.update_root(root)
 
 
-def run_task(task_id: str, *, steps: int, wall: int, experiment: str) -> Outcome:
+def run_task(task_id: str, setup: Setup) -> Outcome:
     """One task, start to score."""
     from appworld import AppWorld
 
     started = time.time()
-    with AppWorld(task_id=task_id, experiment_name=experiment) as world:
+    with AppWorld(task_id=task_id, experiment_name=setup.experiment) as world:
         who = world.task.supervisor
         supervisor = {
             key: getattr(who, key, "")
@@ -172,9 +301,7 @@ def run_task(task_id: str, *, steps: int, wall: int, experiment: str) -> Outcome
         except ProtocolError as refused:
             return Outcome(task_id, 0, 0.0, False, None, str(refused))
 
-        thread_id = _call("/threads", {"metadata": {"appworld_task": task_id}}, 60)[
-            "thread_id"
-        ]
+        agent = AGENTS[setup.agent](task_id, setup.model)
 
         # Their few-shot dialogue goes in as *turns*, not as one
         # labelled blob.
@@ -189,10 +316,12 @@ def run_task(task_id: str, *, steps: int, wall: int, experiment: str) -> Outcome
         opening = [{"role": turn.role, "content": turn.content} for turn in turns]
 
         taken, error = 0, ""
-        message: list[dict] | str = opening
-        for taken in range(1, steps + 1):
+        message: list[dict] | str = (
+            opening if setup.opening == "turns" else as_one_message(turns)
+        )
+        for taken in range(1, setup.steps + 1):
             try:
-                reply = _ask(thread_id, message, wall)
+                reply = agent.ask(message, setup.wall)
             except (
                 urllib.error.URLError,
                 http.client.HTTPException,
@@ -236,7 +365,50 @@ def run_task(task_id: str, *, steps: int, wall: int, experiment: str) -> Outcome
         completed=completed,
         passed=passed,
         error=error,
+        agent=setup.agent,
+        opening=setup.opening,
+        **asdict(agent.spent),
     )
+
+
+def compare(first: Path, second: Path) -> str:
+    """Two results files, over the tasks both of them scored.
+
+    Paired, because the suite's tasks differ far more from each other
+    than two agents do. The p-value is the exact sign test on the
+    tasks where the two disagree.
+    """
+
+    def scored(path: Path) -> dict[str, dict]:
+        """The scored rows, by task."""
+        rows = [json.loads(line) for line in path.read_text().splitlines() if line]
+        return {r["task_id"]: r for r in rows if r["passed"] is not None}
+
+    a, b = scored(first), scored(second)
+    shared = sorted(a.keys() & b.keys())
+    if not shared:
+        return "no task was scored in both files"
+    only_a = sum(a[t]["passed"] and not b[t]["passed"] for t in shared)
+    only_b = sum(b[t]["passed"] and not a[t]["passed"] for t in shared)
+    split = only_a + only_b
+    tail = sum(math.comb(split, k) for k in range(min(only_a, only_b) + 1))
+    chance = min(1.0, 2 * tail / 2**split)
+
+    lines = [f"{len(shared)} task(s) scored in both"]
+    for path, rows in ((first, a), (second, b)):
+        won = sum(rows[t]["passed"] for t in shared)
+        openings = "/".join(sorted({rows[t].get("opening", "turns") for t in shared}))
+        lines.append(
+            f"  {path.name:<44} {won}/{len(shared)} "
+            f"({100 * won / len(shared):.1f}%)  opening: {openings}"
+        )
+    left_out = len(a.keys() ^ b.keys())
+    lines.append(f"  passed by one only: {only_a} vs {only_b}, p = {chance:.3f}")
+    if left_out:
+        lines.append(f"  {left_out} task(s) scored in one file only, left out")
+    if chance >= 0.05:
+        lines.append("  This does not show that either is better.")
+    return "\n".join(lines)
 
 
 def main() -> int:
@@ -251,6 +423,24 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0, help="first N tasks, 0 for all")
     parser.add_argument("--steps", type=int, default=30, help="REPL turns per task")
     parser.add_argument("--wall", type=int, default=300, help="seconds per agent turn")
+    parser.add_argument("--agent", default="harness", choices=sorted(AGENTS))
+    parser.add_argument(
+        "--model", default="", help="claude-code only; the harness uses its own"
+    )
+    parser.add_argument(
+        "--opening",
+        default="",
+        choices=("turns", "flat"),
+        help="turns is AppWorld's own protocol. Claude Code can only take flat, "
+        "so use flat on both sides of a comparison with it",
+    )
+    parser.add_argument(
+        "--compare",
+        nargs=2,
+        type=Path,
+        metavar=("A", "B"),
+        help="compare two results files and run nothing",
+    )
     parser.add_argument("--experiment", default="harness", help="AppWorld run name")
     parser.add_argument("--out", default="", help="write results as JSONL here")
     parser.add_argument(
@@ -262,6 +452,21 @@ def main() -> int:
         "becomes the bottleneck instead of the provider",
     )
     args = parser.parse_args()
+    if args.compare:
+        print(compare(*args.compare))
+        return 0
+    if args.agent == "claude-code" and args.opening == "turns":
+        parser.error("claude-code cannot be given earlier turns; use --opening flat")
+    if args.agent == "harness" and args.model:
+        parser.error("the harness answers with its own model; set it there")
+    setup = Setup(
+        steps=args.steps,
+        wall=args.wall,
+        experiment=args.experiment,
+        agent=args.agent,
+        model=args.model,
+        opening=args.opening or ("flat" if args.agent == "claude-code" else "turns"),
+    )
 
     import appworld
 
@@ -281,7 +486,11 @@ def main() -> int:
 
     print(
         f"appworld: {len(task_ids)} task(s) from {args.split} "
-        f"against {AGENT} as {USER}",
+        + (
+            f"against {AGENT} as {USER}"
+            if args.agent == "harness"
+            else f"with Claude Code ({args.model or 'its default model'})"
+        ),
         file=sys.stderr,
     )
 
@@ -369,12 +578,7 @@ def main() -> int:
                 initializer=_child,
                 initargs=(str(APPWORLD_ROOT),),
             ) as pool:
-                futures = {
-                    pool.submit(
-                        _attempt, (tid, args.steps, args.wall, args.experiment)
-                    ): tid
-                    for tid in task_ids
-                }
+                futures = {pool.submit(_attempt, (tid, setup)): tid for tid in task_ids}
                 for future in as_completed(futures):
                     done += 1
                     outcome = future.result()
@@ -385,7 +589,7 @@ def main() -> int:
             return 1
     else:
         for index, task_id in enumerate(task_ids, 1):
-            outcome = _attempt((task_id, args.steps, args.wall, args.experiment))
+            outcome = _attempt((task_id, setup))
             record(outcome, index)
             try:
                 watch(outcome)

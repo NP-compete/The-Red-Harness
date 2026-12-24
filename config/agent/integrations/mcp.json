@@ -13,7 +13,11 @@
     // renamed key should not silently rename every tool.
     //
     // `type` is the same key a VS Code mcp.json uses, so an entry
-    // can move between the two unchanged.
+    // can move between the two unchanged. That includes `headers`,
+    // where `${NAME}` is read as a secret, and `command`/`args`/`env`
+    // for a server that runs as a process on this host. Those need
+    // MCP_STDIO_ENABLED=true. Set `auth` to false for a server that
+    // asks for no sign-in.
     //
     // Nothing about a provider's OAuth is written here. Endpoints,
     // scopes, the resource identifier and the client itself are all

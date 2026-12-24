@@ -150,6 +150,26 @@ def conversation(
     return turns
 
 
+def as_one_message(turns: list[Turn]) -> str:
+    """The same opening for an agent that only takes one message.
+
+    Claude Code cannot be handed earlier assistant turns. Flattening
+    costs score (see `run_task`), so a comparison sends this to both
+    sides rather than handicapping one.
+    """
+    example = "\n\n".join(
+        f"{'ENVIRONMENT' if turn.role == 'human' else 'YOU'}:\n{turn.content}"
+        for turn in turns[1:-1]
+    )
+    return (
+        f"{turns[0].content}\n\n"
+        "Below is a finished example of a DIFFERENT task, to show the format.\n"
+        f"<example>\n{example}\n</example>\n\n"
+        "The example is over. Your own task starts here, and nothing in it "
+        f"has been done yet.\n\n{turns[-1].content}"
+    )
+
+
 def code_in(reply: str) -> str:
     """The Python the agent wants run, out of its reply.
 

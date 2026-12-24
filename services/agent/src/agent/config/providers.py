@@ -16,7 +16,32 @@ logger = get_python_logger()
 class ProviderConfig(BaseModel):
     """Configuration for a single provider (maps to ProviderProfile)."""
 
+    #: LangChain's `model_provider`. Empty means the entry's own key;
+    #: `openai` is right for any OpenAI-compatible endpoint.
+    type: str = ""
+    #: Where the key is kept, as a secret reference. Never the key.
+    api_key_env: str = ""
     init_kwargs: dict[str, Any] = Field(default_factory=dict)
+
+
+#: Reachable by name from any config tree. An entry of the same name
+#: under `providers:` replaces the one here.
+BUILT_IN_PROVIDERS: dict[str, ProviderConfig] = {
+    # Current Claude models refuse a temperature, so none is sent.
+    "anthropic": ProviderConfig(
+        api_key_env="ANTHROPIC_API_KEY", init_kwargs={"temperature": None}
+    ),
+    "google_genai": ProviderConfig(api_key_env="GOOGLE_API_KEY"),
+    "openrouter": ProviderConfig(
+        type="openai",
+        api_key_env="OPENROUTER_API_KEY",
+        init_kwargs={"base_url": "https://openrouter.ai/api/v1", "stream_usage": True},
+    ),
+    "ollama": ProviderConfig(
+        type="openai",
+        init_kwargs={"base_url": "http://localhost:11434/v1", "stream_usage": True},
+    ),
+}
 
 
 class GeneralPurposeSubagentConfig(BaseModel):
@@ -73,3 +98,10 @@ def load_providers_config(config_path: Path) -> ProvidersFileConfig:
     except Exception as e:
         logger.warning("Failed to parse providers.yaml, using defaults: %s", e)
         return ProvidersFileConfig()
+
+
+def known_providers() -> dict[str, ProviderConfig]:
+    """Every provider a model can name, besides the enum's own."""
+    from agent.src.agent.config import agent_config
+
+    return {**BUILT_IN_PROVIDERS, **agent_config.get_providers_config().providers}

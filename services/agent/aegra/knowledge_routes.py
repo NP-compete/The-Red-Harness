@@ -336,12 +336,13 @@ class Selection(BaseModel):
 def _ask_model(prompt: str) -> str:
     """One turn, no tools, no history."""
     from agent.src.agent.config import agent_config
-    from agent.src.cache.model_cache import get_or_create_model
+    from agent.src.agent.config.model import parse_model_config
+    from agent.src.cache.model_cache import get_or_create_model_from_spec
     from agent.src.settings import settings
 
     orchestrator = agent_config.get_orchestrator_config()
-    answer = get_or_create_model(
-        model_name=orchestrator.get("model", settings.DEFAULT_MODEL),
+    answer = get_or_create_model_from_spec(
+        parse_model_config(orchestrator.get("model", settings.DEFAULT_MODEL)),
         temperature=0.0,
     ).invoke(prompt)
     return getattr(answer, "content", "") or ""

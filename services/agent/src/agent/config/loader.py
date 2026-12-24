@@ -579,9 +579,9 @@ class AgentConfig:
         auth_mode = cfg.get("auth_mode", "sso")
         cfg["auth_mode"] = auth_mode
 
-        if auth_mode not in ("sso", "oauth", "dcr", "api_key"):
+        if auth_mode not in ("sso", "oauth", "dcr", "api_key", "none"):
             logger.error(
-                "MCP server '%s': invalid auth_mode '%s' (expected sso, oauth, dcr, or api_key)",
+                "MCP server '%s': invalid auth_mode '%s' (expected sso, oauth, dcr, api_key, or none)",
                 name,
                 auth_mode,
             )
@@ -655,6 +655,23 @@ class AgentConfig:
                 name,
             )
 
+    @staticmethod
+    def _admit_stdio(name: str, cfg: dict[str, Any]) -> None:
+        """Let a command-based server through, if this deployment runs them."""
+        from agent.src.settings import settings
+
+        cfg["auth_mode"] = "none"
+        if not cfg.get("command"):
+            logger.error("MCP server '%s': a stdio server needs a 'command'", name)
+            cfg["enabled"] = False
+        elif cfg["enabled"] and not settings.MCP_STDIO_ENABLED:
+            logger.error(
+                "MCP server '%s' runs a command on this host and is off: set "
+                "MCP_STDIO_ENABLED=true to allow command-based servers",
+                name,
+            )
+            cfg["enabled"] = False
+
     def _load_mcp_servers(self) -> dict[str, Any]:
         """Load MCP server configuration at initialization."""
         mcp_path = self._resolve("mcp", "mcp.json")
@@ -672,13 +689,25 @@ class AgentConfig:
                     continue
 
                 cfg.setdefault("enabled", True)
-                cfg.setdefault("auth", True)
-                cfg.setdefault("auth_mode", "dcr")
-
                 if "transport" not in cfg and cfg.get("type"):
                     cfg["transport"] = (
                         "streamable_http" if cfg["type"] == "http" else cfg["type"]
                     )
+                if cfg.get("command"):
+                    cfg.setdefault("transport", "stdio")
+                if cfg.get("transport") == "stdio":
+                    self._admit_stdio(name, cfg)
+
+                # Fixed headers, or none needed: there is nobody to
+                # send through a sign-in unless the entry says so.
+                if "auth_mode" not in cfg and (
+                    cfg.get("auth") is False or cfg.get("headers")
+                ):
+                    cfg["auth_mode"] = "none"
+                if cfg.get("auth_mode") == "none":
+                    cfg["auth"] = False
+                cfg.setdefault("auth", True)
+                cfg.setdefault("auth_mode", "dcr")
 
                 self._validate_mcp_server(name, cfg)
 

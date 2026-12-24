@@ -37,8 +37,19 @@ model:
 #   legacy: Use built-in create_model() — Vertex AI (Gemini + Claude) + vLLM.
 #   deepagents: Use deepagents resolve_model() + ProviderProfile registry.
 resolve_strategy: legacy
-# Provider profiles — register with deepagents.register_provider_profile()
-# Only used when resolve_strategy: deepagents
+# Name any of these in a `model:` field or MODEL_OVERRIDE, as
+# `provider:name`. anthropic, google_genai, openrouter and ollama work
+# without an entry. An entry adds a provider, or replaces a built-in one:
+#
+#   groq:
+#     type: openai              # any OpenAI-compatible endpoint
+#     api_key_env: GROQ_API_KEY # where the key is kept, never the key
+#     init_kwargs:
+#       base_url: https://api.groq.com/openai/v1
+#       temperature: null       # null means "do not send this"
+#
+# `type` is a LangChain model_provider and defaults to the entry's name.
+# These entries also register deepagents provider profiles.
 providers:
   google_genai:
     init_kwargs:
@@ -52,8 +63,10 @@ providers:
     init_kwargs:
       temperature: 0.0
 # ── vLLM / OpenAI-compatible models ──────────────────────────────
-# Any model not in the built-in Gemini/Claude lists is routed to the
-# vLLM endpoint. Set VLLM_BASE_URL to your inference server.
+# One endpoint for `openai:` and unprefixed names. Set VLLM_BASE_URL to
+# your inference server. An unprefixed name that is not Gemini, Claude or
+# GPT is sent as /data/<name>, the Red Hat MaaS convention; write
+# `openai:<name>` to send it exactly as given.
 #
 # Examples:
 #   VLLM_BASE_URL=http://vllm-server:8000/v1
@@ -61,9 +74,9 @@ providers:
 #   VLLM_BASE_URL=https://my-tgi-endpoint.example.com/v1
 #
 # Then use any model name in PROMPT.md:
-#   model: mistralai/Mistral-7B-Instruct-v0.3
-#   model: meta-llama/Llama-3.1-8B-Instruct
-#   model: ibm-granite/granite-3.3-8b-instruct
+#   model: openai:mistralai/Mistral-7B-Instruct-v0.3
+#   model: openai:meta-llama/Llama-3.1-8B-Instruct
+#   model: openai:ibm-granite/granite-3.3-8b-instruct
 #
 # VLLM_API_KEY defaults to "EMPTY" (vLLM default). Set if your
 # endpoint requires authentication.

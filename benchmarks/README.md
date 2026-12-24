@@ -46,6 +46,34 @@ the caveats belong next to the number rather than in a footnote.
 
 Each suite's directory says what it does and does not match.
 
+## Against Claude Code
+
+The same tasks, the same steps and the same evaluator, with Claude
+Code answering instead:
+
+```sh
+make benchmark appworld BENCH_OPENING=flat
+make benchmark appworld BENCH_AGENT=claude-code BENCH_MODEL=<model> BENCH_OPENING=flat
+benchmarks/.venv/bin/python benchmarks/appworld/runner.py --compare \
+  benchmarks/results-appworld-dev-harness-flat.jsonl \
+  benchmarks/results-appworld-dev-claude-code-flat.jsonl
+```
+
+Three things keep it a comparison of harnesses:
+
+- **The same model on both sides.** Set `MODEL_OVERRIDE` on the agent
+  to the model named in `BENCH_MODEL`. Otherwise it is mostly a
+  comparison of models.
+- **The same opening.** Claude Code cannot be handed AppWorld's
+  few-shot dialogue as turns, so both sides get it as one message.
+  A `flat` score is not comparable to a published one.
+- **No tools beyond the REPL**, and none of this machine's plugins or
+  settings. That is less than Claude Code normally has, so the result
+  is about this protocol and not about coding in general.
+
+`--compare` says when the difference could be chance. On the 57 tasks
+of `dev`, a gap of a few tasks usually is.
+
 ## Isolation
 
 Each suite gets its own virtualenv under `benchmarks/.venv`.
