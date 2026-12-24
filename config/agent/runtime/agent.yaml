@@ -38,8 +38,8 @@ model:
 #   deepagents: Use deepagents resolve_model() + ProviderProfile registry.
 resolve_strategy: legacy
 # Name any of these in a `model:` field or MODEL_OVERRIDE, as
-# `provider:name`. anthropic, google_genai, openrouter and ollama work
-# without an entry. An entry adds a provider, or replaces a built-in one:
+# `provider:name`. anthropic, claude-code, google_genai, openrouter and
+# ollama work without an entry. An entry adds a provider, or replaces a built-in one:
 #
 #   groq:
 #     type: openai              # any OpenAI-compatible endpoint
