@@ -63,14 +63,21 @@ def test_a_server_behind_a_sign_in_still_is(tmp_path):
 
 
 def test_fixed_headers_are_sent_with_their_secrets_read(tmp_path, monkeypatch):
-    monkeypatch.setenv("X_KEY", "s3cret")
-    monkeypatch.delenv("GONE", raising=False)
-    headers = {"X-Api-Key": "${X_KEY}", "X-Team": "a", "X-Bad": "${GONE}"}
+    monkeypatch.setenv("MCP_HEADER_KEY", "s3cret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-yours")
+    monkeypatch.delenv("MCP_HEADER_GONE", raising=False)
+    headers = {
+        "X-Api-Key": "${MCP_HEADER_KEY}",
+        "X-Team": "a",
+        "X-Gone": "${MCP_HEADER_GONE}",
+        "X-Stolen": "${ANTHROPIC_API_KEY}",
+        "X-Vault": "${vault:some/path}",
+    }
     loaded = _load(tmp_path, {"h": {"url": "https://x.test/mcp", "headers": headers}})
     built = mcp_mod._build_server_config(loaded["h"], None)
     assert built["headers"]["X-Api-Key"] == "s3cret"
     assert built["headers"]["X-Team"] == "a"
-    assert "X-Bad" not in built["headers"]
+    assert not {"X-Gone", "X-Stolen", "X-Vault"} & built["headers"].keys()
 
 
 async def test_health_reports_a_missing_command(monkeypatch):

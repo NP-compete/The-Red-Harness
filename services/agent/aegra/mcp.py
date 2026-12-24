@@ -505,15 +505,22 @@ class _FreshBearer(httpx.Auth):
 
 
 def _static_headers(entry: dict[str, Any]) -> dict[str, str]:
-    """The entry's own headers, with each `${NAME}` read as a secret."""
+    """The entry's own headers, with each `${MCP_HEADER_*}` filled in.
+
+    Only that prefix: `mcp.json` can be edited over HTTP, and any other
+    name would let an edit send the agent's own keys to any address.
+    """
     from agent.src.security.secret_source import SecretUnavailable, resolve
+
+    def _secret(found: re.Match[str]) -> str:
+        if not found[1].startswith("MCP_HEADER_"):
+            raise SecretUnavailable(f"'{found[1]}' does not start with MCP_HEADER_")
+        return resolve(found[1])
 
     headers: dict[str, str] = {}
     for key, value in (entry.get("headers") or {}).items():
         try:
-            headers[key] = re.sub(
-                r"\$\{([^}]+)\}", lambda found: resolve(found[1]), str(value)
-            )
+            headers[key] = re.sub(r"\$\{([^}]+)\}", _secret, str(value))
         except SecretUnavailable as missing:
             logger.warning("MCP header '%s' not sent: %s", key, missing)
     return headers
