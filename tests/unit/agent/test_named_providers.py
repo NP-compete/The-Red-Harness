@@ -90,3 +90,21 @@ def test_a_subagent_keeps_its_own_and_its_parents_provider():
     spec = parse_model_config(merged)
     assert (spec.provider, spec.name) == ("anthropic", "claude-x")
     assert (spec.fallback.provider, spec.fallback.name) == ("ollama", "qwen3:8b")
+
+
+def test_a_sign_in_stands_in_for_a_key_only_when_named(monkeypatch, tmp_path):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_PROFILE", raising=False)
+    spec = parse_model_config("anthropic:claude-x")
+    with pytest.raises(SecretUnavailable, match="ANTHROPIC_API_KEY"):
+        create_model_from_spec(spec)
+
+    (tmp_path / "configs").mkdir()
+    (tmp_path / "configs" / "bench.json").write_text(
+        '{"authentication": {"type": "user_oauth"}}'
+    )
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("ANTHROPIC_PROFILE", "bench")
+    model = create_model_from_spec(spec)
+    assert not model._client.api_key
+    assert not model._async_client.api_key

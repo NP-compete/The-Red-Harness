@@ -59,11 +59,15 @@ benchmarks/.venv/bin/python benchmarks/appworld/runner.py --compare \
   benchmarks/results-appworld-dev-claude-code-flat.jsonl
 ```
 
-Three things keep it a comparison of harnesses:
+Four things keep it a comparison of harnesses:
 
 - **The same model on both sides.** Set `MODEL_OVERRIDE` on the agent
   to the model named in `BENCH_MODEL`. Otherwise it is mostly a
   comparison of models.
+- **The same account.** With an `ant auth login` sign-in, export
+  `ANTHROPIC_PROFILE=default` for the agent and for the Claude Code run.
+  Without it, Claude Code uses its own `/login`. Both sides then bill the
+  Console organization, which needs API credit.
 - **The same opening.** Claude Code cannot be handed AppWorld's
   few-shot dialogue as turns, so both sides get it as one message.
   A `flat` score is not comparable to a published one.

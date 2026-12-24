@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import cast
 
 from langchain_core.language_models import BaseChatModel
@@ -78,7 +79,8 @@ def _create_configured_model(
         "max_retries": 2,
         **entry.init_kwargs,
     }
-    if entry.api_key_env:
+    signed_in = kind == "anthropic" and _uses_a_sign_in(entry.api_key_env)
+    if entry.api_key_env and not signed_in:
         kwargs["api_key"] = resolve(entry.api_key_env)
     elif kind == "openai":
         # The client insists on a key; a local server ignores it.
@@ -87,10 +89,33 @@ def _create_configured_model(
     # A null in `init_kwargs` means "do not send this one".
     sent = {key: value for key, value in kwargs.items() if value is not None}
     try:
-        return cast(
-            "BaseChatModel", init_chat_model(model_name, model_provider=kind, **sent)
-        )
+        model = init_chat_model(model_name, model_provider=kind, **sent)
+        if signed_in:
+            _use_the_sign_in(model)
+        return cast("BaseChatModel", model)
     except Exception as broke:
         raise LLMError(
             f"Failed to create '{provider}' model '{model_name}': {broke}"
         ) from broke
+
+
+def _uses_a_sign_in(api_key_env: str) -> bool:
+    """Whether to use an `ant auth login` profile in place of a key.
+
+    Only one named in ANTHROPIC_PROFILE, as Claude Code does, so that a
+    missing key never quietly bills whoever is signed in on the machine.
+    """
+    return bool(os.environ.get("ANTHROPIC_PROFILE") and not os.environ.get(api_key_env))
+
+
+def _use_the_sign_in(model: object) -> None:
+    """Give the model clients that find the profile themselves.
+
+    LangChain always passes a key, even an empty one, and the SDK then
+    looks no further. These are its two cached clients.
+    """
+    import anthropic
+
+    retries = getattr(model, "max_retries", 2)
+    vars(model)["_client"] = anthropic.Anthropic(max_retries=retries)
+    vars(model)["_async_client"] = anthropic.AsyncAnthropic(max_retries=retries)
