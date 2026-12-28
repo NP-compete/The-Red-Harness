@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 import os
 import shlex
+import shutil
 import signal
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +43,15 @@ class _Task(BaseModel):
     )
 
 
+def _installed() -> list[str]:
+    """The agents whose command is on this machine, in the order set."""
+    return [
+        name
+        for name, command in settings.CODING_AGENTS.items()
+        if shutil.which(shlex.split(command)[0])
+    ]
+
+
 def _folder(root: Path, asked: str) -> Path | None:
     """The folder asked for, if it exists and is inside `root`."""
     found = (root / asked).resolve()
@@ -48,13 +59,17 @@ def _folder(root: Path, asked: str) -> Path | None:
 
 
 async def _run(
-    argv: list[str], folder: Path, said: str, limit: float
+    argv: list[str],
+    folder: Path,
+    said: str,
+    limit: float,
+    env: Sequence[str] = (),
 ) -> tuple[int, str]:
     """Run to the end, or stop it and everything it started."""
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=folder,
-        env=child_environment(),
+        env=child_environment(env),
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
@@ -75,14 +90,20 @@ async def _hand_over(agent: str, folder: str, task: str) -> str:
     root = Path(settings.CODING_AGENT_DIR or "").expanduser().resolve()
     command = settings.CODING_AGENTS.get(agent)
     if command is None:
-        return f"No coding agent '{agent}'. Have: {', '.join(settings.CODING_AGENTS)}."
+        return f"No coding agent '{agent}'. Have: {', '.join(_installed())}."
     where = _folder(root, folder)
     if where is None:
         return f"No folder '{folder}' in the projects folder."
 
+    # "Task: " so that a task starting with "-" is never read as an option.
+    argv = [part.replace("{task}", f"Task: {task}") for part in shlex.split(command)]
     try:
         code, said = await _run(
-            shlex.split(command), where, task, settings.CODING_AGENT_TIMEOUT_SECONDS
+            argv,
+            where,
+            "" if "{task}" in command else task,
+            settings.CODING_AGENT_TIMEOUT_SECONDS,
+            settings.CODING_AGENT_ENV.get(agent, ()),
         )
     except FileNotFoundError:
         return f"'{agent}' is not installed on this machine."
@@ -103,10 +124,10 @@ async def _hand_over(agent: str, folder: str, task: str) -> str:
 
 
 def build_coding_tools() -> list[Any]:
-    """The tool, or none unless this deployment names a projects folder."""
-    if not settings.CODING_AGENT_DIR:
+    """The tool, or none without a projects folder and an installed agent."""
+    installed = _installed() if settings.CODING_AGENT_DIR else []
+    if not installed:
         return []
-    names = ", ".join(settings.CODING_AGENTS)
     return [
         StructuredTool.from_function(
             coroutine=_hand_over,
@@ -114,7 +135,8 @@ def build_coding_tools() -> list[Any]:
             description=(
                 "Hand a whole coding task to another coding agent, which reads "
                 "and edits files in the folder with its own tools and reports "
-                f"back. Available: {names}. Takes minutes. Its report is a "
+                f"back. Available: {', '.join(installed)}. If the person "
+                f"names none, use {installed[0]}. Takes minutes. Its report is a "
                 "claim, so check it before passing it on. Needs approval."
             ),
             args_schema=_Task,

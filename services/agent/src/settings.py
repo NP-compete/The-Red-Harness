@@ -444,10 +444,28 @@ class Settings(BaseSettings):
     #: The one folder coding agents may be sent to work under. Unset, the
     #: agent has no way to start one.
     CODING_AGENT_DIR: Optional[str] = Field(default=None)
-    #: Each agent's command; the task arrives on stdin. Set here and not in
-    #: agent.yaml, which can be edited over HTTP.
+    #: Each agent's command. The task arrives on stdin, or in place of
+    #: `{task}`. Only installed ones are offered, the first by default. Set
+    #: here and not in agent.yaml, which can be edited over HTTP.
     CODING_AGENTS: dict[str, str] = Field(
-        default={"claude-code": "claude -p --permission-mode acceptEdits"}
+        default={
+            "claude-code": "claude -p --permission-mode acceptEdits",
+            "codex": "codex exec --sandbox workspace-write -",
+            "gemini": "gemini --approval-mode auto_edit",
+        }
+    )
+    #: The variables each agent may see, such as its own key. No agent sees
+    #: another's, or this deployment's secrets.
+    CODING_AGENT_ENV: dict[str, list[str]] = Field(
+        default={
+            "claude-code": [
+                "ANTHROPIC_*",
+                "CLAUDE_CONFIG_DIR",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+            ],
+            "codex": ["CODEX_API_KEY", "CODEX_HOME"],
+            "gemini": ["GEMINI_API_KEY"],
+        }
     )
     CODING_AGENT_TIMEOUT_SECONDS: int = Field(default=1800, gt=0)
     #: A stdio server is a command run on this host, and `mcp.json` can

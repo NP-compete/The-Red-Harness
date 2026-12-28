@@ -39,6 +39,34 @@ def tool(tmp_path, monkeypatch):
     return only
 
 
+async def test_a_command_can_take_the_task_as_an_argument(tool, monkeypatch):
+    show = f"{sys.executable} -c 'import sys; print(sys.argv[1:])' {{task}}"
+    monkeypatch.setattr(settings, "CODING_AGENTS", {"fake": show})
+    said = await tool.ainvoke({**_ask(), "task": "--force; rm 'x'"})
+    assert """["Task: --force; rm 'x'"]""" in said
+
+
+async def test_an_agent_sees_its_own_key_and_no_other(tool, monkeypatch):
+    show = f"{sys.executable} -c 'import os; print(sorted(os.environ))'"
+    monkeypatch.setattr(settings, "CODING_AGENTS", {"a": show, "b": show})
+    monkeypatch.setattr(settings, "CODING_AGENT_ENV", {"a": ["A_KEY"], "b": ["B_*"]})
+    monkeypatch.setenv("A_KEY", "1")
+    monkeypatch.setenv("B_KEY", "2")
+    first = await tool.ainvoke(_ask(agent="a"))
+    second = await tool.ainvoke(_ask(agent="b"))
+    assert "A_KEY" in first and "B_KEY" not in first
+    assert "B_KEY" in second and "A_KEY" not in second
+
+
+def test_only_installed_agents_are_offered_and_the_first_is_the_default(
+    tool, monkeypatch
+):
+    assert "Available: fake, slow." in tool.description
+    assert "names none, use fake" in tool.description
+    monkeypatch.setattr(settings, "CODING_AGENTS", {"absent": "no-such-agent-here"})
+    assert build_coding_tools() == []
+
+
 def _ask(agent="fake", folder="app"):
     return {"agent": agent, "folder": folder, "task": "add a page"}
 

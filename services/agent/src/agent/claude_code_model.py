@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import uuid
 from collections.abc import Sequence
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -31,9 +32,8 @@ from agent.src.exceptions import LLMError
 
 #: What the child may see of our environment. The rest holds this
 #: deployment's own secrets.
-_PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR")
-_PASSED_ON_PREFIXES = ("ANTHROPIC_", "LC_")
-_PASSED_ON_EXACT = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
+_PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_*", "TMPDIR")
+_CLAUDE_CODE = ("ANTHROPIC_*", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 
 #: Not called "tools": the CLI's model then tries to call them itself.
 _REPLY = {
@@ -139,7 +139,7 @@ class ClaudeCodeModel(BaseChatModel):
                     text=True,
                     timeout=self.timeout_seconds,
                     cwd=empty,
-                    env=child_environment(),
+                    env=child_environment(_CLAUDE_CODE),
                 )
             except FileNotFoundError as missing:
                 raise LLMError(f"'{self.command}' is not installed") from missing
@@ -159,14 +159,12 @@ class ClaudeCodeModel(BaseChatModel):
         return reply
 
 
-def child_environment() -> dict[str, str]:
-    """The part of our environment the child needs."""
+def child_environment(also: Sequence[str] = ()) -> dict[str, str]:
+    """The part of our environment a child needs, plus names matching `also`."""
     return {
         name: value
         for name, value in os.environ.items()
-        if name in _PASSED_ON
-        or name in _PASSED_ON_EXACT
-        or name.startswith(_PASSED_ON_PREFIXES)
+        if any(fnmatchcase(name, wanted) for wanted in (*_PASSED_ON, *also))
     }
 
 
