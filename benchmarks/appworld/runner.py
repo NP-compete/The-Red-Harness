@@ -171,7 +171,8 @@ class ClaudeCode:
             )
         )
         self.spent.tokens_out += used.get("output_tokens") or 0
-        self.spent.cost += reply.get("total_cost_usd") or 0.0
+        # Already the whole session's, unlike `usage`.
+        self.spent.cost = reply.get("total_cost_usd") or self.spent.cost
         return str(reply.get("result") or "")
 
 
