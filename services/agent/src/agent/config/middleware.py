@@ -187,6 +187,7 @@ class PIIRule(BaseModel):
     provider: Literal["regex", "presidio", "custom", "default"] = "default"
     regex: str | None = None
     label: str | None = None
+    ignore: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

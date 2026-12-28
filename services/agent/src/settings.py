@@ -123,7 +123,7 @@ class Settings(BaseSettings):
 
     RUN_WAIT_FAST_POLL: bool = Field(default=True)
     RUN_WAIT_MIN_POLL_SECONDS: float = Field(default=0.05, gt=0)
-    RUN_WAIT_MAX_POLL_SECONDS: float = Field(default=2.0, gt=0)
+    RUN_WAIT_MAX_POLL_SECONDS: float = Field(default=0.25, gt=0)
     RUN_WAIT_DB_CHECK_SECONDS: float = Field(default=4.0, gt=0)
 
     MONGODB_URI: Optional[str] = Field(default=None, repr=False)

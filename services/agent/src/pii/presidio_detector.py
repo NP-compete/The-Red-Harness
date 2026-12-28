@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
+from collections import OrderedDict
 from typing import Any
 
 from agent.src.pii.config import PIIRule
@@ -17,6 +20,11 @@ _RULE_TO_ENTITY: dict[str, str] = {
     "address": "LOCATION",
 }
 
+#: `apis.spotify`, `album_library`, `x=1`: spaCy reads code as places too.
+#: Lowercase around the dot, so "Washington D.C" is still a place.
+_CODE = re.compile(r"[a-z]\.[a-z]|[_=]")
+
+_MOST_TEXTS = 5000
 
 _nlp_engine = None
 
@@ -49,6 +57,10 @@ class PresidioDetector:
 
         self._entities: list[str] = []
         self._entity_to_rule: dict[str, PIIRule] = {}
+        #: Where things were found, by a hash of the text. The whole
+        #: conversation is scanned again before every model call, at about
+        #: 40 ms per thousand characters. Positions only, never the values.
+        self._found: OrderedDict[str, list[tuple[int, int, str]]] = OrderedDict()
 
         analyzer = AnalyzerEngine(nlp_engine=_shared_nlp_engine())
 
@@ -90,29 +102,43 @@ class PresidioDetector:
         if not text or not self._entities:
             return []
 
-        results = self._analyzer.analyze(
-            text=text, entities=self._entities, language="en"
-        )
-        results.sort(key=lambda r: (r.start, r.end))
-
         deduped: list[PIIMatch] = []
         last_end = -1
-        for result in results:
-            if result.start < last_end:
+        for start, end, entity in self._spans(text):
+            if start < last_end:
                 continue
-            rule = self._entity_to_rule.get(result.entity_type)
+            rule = self._entity_to_rule.get(entity)
             if rule is None:
+                continue
+            value = text[start:end]
+            if value.casefold() in {name.casefold() for name in rule.ignore}:
+                continue
+            if entity == "LOCATION" and _CODE.search(value):
                 continue
             deduped.append(
                 PIIMatch(
-                    start=result.start,
-                    end=result.end,
-                    value=text[result.start : result.end],
+                    start=start,
+                    end=end,
+                    value=value,
                     rule_name=rule.name,
                     label=rule.effective_label(),
                     action=rule.action.value,
                 )
             )
-            last_end = result.end
+            last_end = end
 
         return deduped
+
+    def _spans(self, text: str) -> list[tuple[int, int, str]]:
+        """Every entity in `text`, in order, scanned once per text."""
+        key = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        spans = self._found.get(key)
+        if spans is None:
+            results = self._analyzer.analyze(
+                text=text, entities=self._entities, language="en"
+            )
+            spans = sorted((r.start, r.end, r.entity_type) for r in results)
+            self._found[key] = spans
+            if len(self._found) > _MOST_TEXTS:
+                self._found.popitem(last=False)
+        return spans

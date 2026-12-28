@@ -62,6 +62,7 @@ def setup_pii_middleware() -> None:
                 strategy=ActionType(r.strategy),
                 provider=r.provider,
                 label=r.label,
+                ignore=r.ignore,
             )
             for r in pii_cfg.rules
             if r.provider != "default"
