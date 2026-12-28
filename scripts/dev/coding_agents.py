@@ -14,8 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from agent.src.agent.claude_code_model import child_environment
-from agent.src.settings import settings
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services"))
+
+from agent.src.agent.claude_code_model import child_environment  # noqa: E402
+from agent.src.settings import settings  # noqa: E402
 
 #: By command: how it says who is signed in, and how it signs in.
 SIGN_IN = {
