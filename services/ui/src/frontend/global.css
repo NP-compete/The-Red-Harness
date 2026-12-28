@@ -553,6 +553,12 @@
   box-shadow: none;
 }
 
+/* A hovered tab's lighter background leaves muted text at 3.9:1, under
+ * WCAG AA's 4.5:1. */
+.pf-v6-c-tabs__link[aria-selected='false']:hover .pf-v6-c-tabs__item-text {
+  color: var(--foreground);
+}
+
 /* Pin the sidebar footers.
  *
  * The chat list is supposed to be the only scrolling region, with

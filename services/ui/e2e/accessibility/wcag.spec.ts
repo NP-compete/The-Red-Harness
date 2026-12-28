@@ -134,6 +134,25 @@ test.describe('Settings page — WCAG 2.1 AA', () => {
     await mountConfig(page);
   });
 
+  // The tab bar scrolls after a click, which can leave the pointer on
+  // a neighbour, so the scans below met this state only sometimes.
+  for (const theme of ['light', 'dark']) {
+    test(`${theme} mode — a hovered tab has no violations`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript((theme) => {
+        localStorage.setItem('template-ui-settings', JSON.stringify({ theme }));
+      }, theme);
+      const settings = new SettingsPage(page);
+      await settings.goto();
+      await settings.selectTab('Skills');
+      await page.waitForTimeout(500); // let the bar finish scrolling
+      await page.getByRole('tab', { name: 'MCP', exact: true }).hover();
+
+      const violations = await runAxe(page);
+      expect(violations, formatViolations(violations)).toHaveLength(0);
+    });
+  }
+
   for (const tab of SETTINGS_TABS) {
     test(`light mode — ${tab} tab has no violations`, async ({ page }) => {
       await page.addInitScript(() => {
