@@ -464,7 +464,12 @@ class Settings(BaseSettings):
                 "CLAUDE_CODE_OAUTH_TOKEN",
             ],
             "codex": ["CODEX_API_KEY", "CODEX_HOME"],
-            "gemini": ["GEMINI_API_KEY"],
+            "gemini": [
+                "GEMINI_API_KEY",
+                "GOOGLE_GENAI_USE_VERTEXAI",
+                "GOOGLE_CLOUD_PROJECT",
+                "GOOGLE_CLOUD_LOCATION",
+            ],
         }
     )
     CODING_AGENT_TIMEOUT_SECONDS: int = Field(default=1800, gt=0)

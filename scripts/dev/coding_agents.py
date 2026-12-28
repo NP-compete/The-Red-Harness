@@ -32,6 +32,9 @@ KEY = {
     "gemini": "GEMINI_API_KEY",
 }
 
+#: What `gcloud auth application-default login` leaves behind.
+GCLOUD = ".config/gcloud/application_default_credentials.json"
+
 
 def wanted(every: bool) -> dict[str, str]:
     """The agents this deployment may use, by name, that are installed."""
@@ -50,6 +53,8 @@ def signed_in(command: str, env: dict[str, str]) -> bool | None:
     kind = Path(command).name
     if env.get(KEY.get(kind, "")):
         return True
+    if kind == "gemini" and env.get("GOOGLE_GENAI_USE_VERTEXAI") == "true":
+        return bool(env.get("GOOGLE_CLOUD_PROJECT")) and (Path.home() / GCLOUD).exists()
     if kind not in SIGN_IN:
         return False if kind in KEY else None
     try:
@@ -78,7 +83,9 @@ def offer(name: str, command: str) -> None:
     elif state:
         print(f"   {name}: ready")
     elif kind not in SIGN_IN:
-        print(f"   {name}: needs {KEY[kind]} in .env")
+        print(
+            f"   {name}: needs {KEY[kind]} or a Google Cloud sign-in, see .env.example"
+        )
     elif not sys.stdin.isatty():
         print(f"   {name}: not signed in. Run: make coding-agents")
     elif input(f"   {name}: not signed in. Sign in now? [y/N] ").lower() in (
@@ -90,6 +97,7 @@ def offer(name: str, command: str) -> None:
 
 
 def main(every: bool) -> None:
+    """Go through the agents in turn; with `every`, unused ones too."""
     agents = wanted(every)
     if agents:
         print("── coding agents")

@@ -56,3 +56,16 @@ def test_it_is_silent_until_coding_agents_are_turned_on(start, monkeypatch):
     monkeypatch.setattr(settings, "CODING_AGENT_DIR", None)
     assert start() == ""
     assert "Set CODING_AGENT_DIR" in start(every=True)
+
+
+def test_gemini_takes_a_google_cloud_sign_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    env = {"GOOGLE_GENAI_USE_VERTEXAI": "true", "GOOGLE_CLOUD_PROJECT": "p"}
+    assert coding_agents.signed_in("gemini", env) is False
+    left = tmp_path / coding_agents.GCLOUD
+    left.parent.mkdir(parents=True)
+    left.touch()
+    assert coding_agents.signed_in("gemini", env) is True
+    assert (
+        coding_agents.signed_in("gemini", {**env, "GOOGLE_CLOUD_PROJECT": ""}) is False
+    )
