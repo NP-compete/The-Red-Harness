@@ -1,4 +1,4 @@
-.PHONY: dev dev-wait dev-down deps-down container container-down kind kind-down test clean deploy undeploy test-triggers test-integration
+.PHONY: dev coding-agents dev-wait dev-down deps-down container container-down kind kind-down test clean deploy undeploy test-triggers test-integration
 
 # OpenShift namespace (can be overridden: make deploy openshift NAMESPACE=my-project)
 NAMESPACE ?= $(shell oc project -q 2>/dev/null)
@@ -239,6 +239,9 @@ dev: ## Run the services on this machine, dependencies in containers
 	@until podman exec template-agent-pgvector pg_isready -U postgres -q 2>/dev/null; do sleep 1; done
 	@podman exec template-agent-pgvector psql -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='aegra'" | grep -q 1 \
 		|| podman exec template-agent-pgvector psql -U postgres -c "CREATE DATABASE aegra;"
+	@# Here and not later: a sign-in needs this terminal, and once
+	@# the agent is up its logs have it.
+	@.venv/bin/python -m scripts.dev.coding_agents || true
 	@# Anything already holding the ports is this loop from last
 	@# time. Left running, the new processes bind nothing and the
 	@# logs come from the old code — the worst kind of confusing.
@@ -279,6 +282,9 @@ dev: ## Run the services on this machine, dependencies in containers
 	@echo "── Ctrl-C stops the agent and the UI; dependencies keep running (make deps-down)"
 	@trap '$(MAKE) --no-print-directory dev-down; exit 0' INT TERM; \
 	tail -f .local/logs/agent.log .local/logs/ui.log 2>/dev/null || while true; do sleep 3600; done
+
+coding-agents: ## Sign in to the coding agents the harness can use
+	@.venv/bin/python -m scripts.dev.coding_agents --all
 
 dev-wait: ## Wait for the inner loop to answer, and say what did not
 	@# A budget, not a spinner (DX-1). A loop that silently takes
