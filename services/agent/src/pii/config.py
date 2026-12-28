@@ -25,6 +25,8 @@ class PIIRule(BaseModel):
     strategy: ActionType = ActionType.scrub
     provider: Literal["regex", "presidio", "custom", "default"] = "regex"
     label: Optional[str] = None
+    #: Values this presidio rule never hides, whatever their case.
+    ignore: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

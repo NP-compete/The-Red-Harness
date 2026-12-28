@@ -44,6 +44,9 @@ rules:
     # without the agent refusing to answer.
     strategy: redact
     provider: presidio
+    # Apps people name here, which it takes for places. Anything that
+    # looks like code is left alone as well.
+    ignore: [Atlan, Atlassian, Confluence, Datadog, Dataverse, GitLab, Jira, Miro, Spotify]
 
   - name: pan_card               # Indian PAN
     strategy: block

@@ -307,3 +307,57 @@ class TestRuleToEntityMapping:
 
     def test_address_maps_correctly(self):
         assert _RULE_TO_ENTITY["address"] == "LOCATION"
+
+
+class TestAppNamesAndCodeAreNotPlaces:
+    @pytest.fixture(scope="class")
+    def places(self):
+        rule = PIIRule(
+            name="address", strategy="redact", provider="presidio", ignore=["Spotify"]
+        )
+        detector = PresidioDetector([rule])
+        return lambda text: [m.value for m in detector.find_all(text)]
+
+    def test_an_ignored_name_stays_and_the_place_beside_it_goes(self, places):
+        assert places('{"app_name": "spotify", "city": "Paris"}') == ["Paris"]
+
+    def test_code_is_not_a_place(self, places):
+        assert not places("for a in pages(apis.spotify.show_album_library):")
+
+    @pytest.mark.parametrize(
+        "text", ["I live in paris", "He moved to New York City", "in Washington D.C."]
+    )
+    def test_real_places_are_still_found(self, places, text):
+        assert places(text)
+
+
+def test_a_text_is_scanned_once_and_its_values_are_not_kept():
+    detector = PresidioDetector([_rule("email")])
+    first = detector.find_all("mail ann@example.com")
+    with patch.object(detector._analyzer, "analyze") as scan:
+        assert detector.find_all("mail ann@example.com") == first
+    scan.assert_not_called()
+    assert "ann" not in repr(detector._found)
+
+
+def test_the_ignored_names_in_the_settings_reach_the_scrubber(monkeypatch):
+    from agent.aegra import telemetry
+    from agent.src.agent.config import agent_config
+    from agent.src.agent.config.middleware import PIIConfig as FileConfig
+
+    written = FileConfig(
+        enabled=True,
+        rules=[
+            {
+                "name": "address",
+                "strategy": "redact",
+                "provider": "presidio",
+                "ignore": ["Confluence"],
+            }
+        ],
+    )
+    monkeypatch.setattr(agent_config, "get_custom_pii_config", lambda: written)
+    monkeypatch.setattr(telemetry, "_pii_initialized", False)
+    with patch("agent.src.pii.init_pii_middleware") as init:
+        telemetry.setup_pii_middleware()
+    assert init.call_args.args[0].rules[0].ignore == ["Confluence"]
