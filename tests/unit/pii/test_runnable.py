@@ -627,9 +627,11 @@ class TestAstream:
     @pytest.mark.asyncio
     async def test_restores_a_placeholder_split_over_chunks(self):
         container = {"[EMAIL_1]": "a@b.com"}
+        # One answer's chunks share an id. LangChain 1.9 gives a chunk made
+        # without one a random id, which would make these two answers.
         items = [
-            ("messages", [_make_chunk(content="hi [EMA"), {}]),
-            ("messages", [_make_chunk(content="IL_1] there"), {}]),
+            ("messages", [AIMessageChunk(content="hi [EMA", id="m1"), {}]),
+            ("messages", [AIMessageChunk(content="IL_1] there", id="m1"), {}]),
         ]
 
         inner = MagicMock()
