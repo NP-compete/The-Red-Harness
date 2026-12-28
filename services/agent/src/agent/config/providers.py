@@ -31,6 +31,8 @@ BUILT_IN_PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig(
         api_key_env="ANTHROPIC_API_KEY", init_kwargs={"temperature": None}
     ),
+    # The `claude` command, with whatever account it is signed in to.
+    "claude-code": ProviderConfig(),
     "google_genai": ProviderConfig(api_key_env="GOOGLE_API_KEY"),
     "openrouter": ProviderConfig(
         type="openai",

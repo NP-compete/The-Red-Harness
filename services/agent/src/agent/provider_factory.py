@@ -7,6 +7,7 @@ from typing import cast
 
 from langchain_core.language_models import BaseChatModel
 
+from agent.src.agent.claude_code_model import ClaudeCodeModel
 from agent.src.agent.config.model import ModelSpec, Provider
 from agent.src.agent.config.providers import known_providers
 from agent.src.agent.llm import _create_vertex_model, _create_vllm_model
@@ -73,6 +74,15 @@ def _create_configured_model(
         raise ValueError(f"unsupported provider: {provider}")
 
     kind = entry.type or provider
+    if kind == "claude-code":
+        if settings.is_production:
+            # Its sign-in is one person's plan, not a deployment's.
+            raise LLMError(
+                "claude-code runs on one person's sign-in and is refused in "
+                "production; use the anthropic provider with an API key"
+            )
+        return ClaudeCodeModel(model_name=model_name)
+
     kwargs = {
         "temperature": temperature,
         "max_tokens": max_output_tokens,
