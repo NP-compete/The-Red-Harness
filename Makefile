@@ -1214,6 +1214,13 @@ SPLIT      ?= dev
 LIMIT      ?= 0
 STEPS      ?= 30
 WALL       ?= 240
+#: Who answers: `harness`, or `claude-code` to run the same tasks
+#: through Claude Code. That side costs whatever its account costs.
+BENCH_AGENT   ?= harness
+BENCH_MODEL   ?=
+#: `flat` on both sides when comparing with Claude Code.
+BENCH_OPENING ?=
+BENCH_RUN     := $(SPLIT)-$(BENCH_AGENT)$(if $(BENCH_OPENING),-$(BENCH_OPENING))
 
 #: `make benchmark appworld` and `make benchmark SUITE=appworld`
 #: do the same thing. The first is what people type; the second is
@@ -1236,12 +1243,14 @@ benchmark: ## Run a public benchmark end to end: make benchmark appworld [SPLIT=
 	  (echo "No suite called '$(SUITE)'. Have: $$(for d in $(BENCH_DIR)/*/runner.py; do basename $$(dirname $$d); done | tr '\n' ' ')" && exit 2)
 	@# The agent has to be up: a benchmark against nothing scores
 	@# zero and looks like a bad model.
-	@curl -fsS $(BENCH_AGENT_URL)/healthz >/dev/null 2>&1 || \
+	@test "$(BENCH_AGENT)" != harness || curl -fsS $(BENCH_AGENT_URL)/healthz >/dev/null 2>&1 || \
 	  (echo "No agent at $(BENCH_AGENT_URL) — run 'make kind' first, or set BENCH_AGENT_URL" && exit 1)
 	@BENCH_AGENT_URL=$(BENCH_AGENT_URL) $(BENCH_PY) $(BENCH_DIR)/$(SUITE)/runner.py \
 	  --split $(SPLIT) --limit $(LIMIT) --steps $(STEPS) --wall $(WALL) \
-	  --experiment $(SUITE)-$(SPLIT) \
-	  --out $(BENCH_DIR)/results-$(SUITE)-$(SPLIT).jsonl
+	  --agent $(BENCH_AGENT) $(if $(BENCH_MODEL),--model $(BENCH_MODEL)) \
+	  $(if $(BENCH_OPENING),--opening $(BENCH_OPENING)) \
+	  --experiment $(SUITE)-$(BENCH_RUN) \
+	  --out $(BENCH_DIR)/results-$(SUITE)-$(BENCH_RUN).jsonl
 
 #: Named so `make benchmark appworld` does not try to build a
 #: target called `appworld` after running the benchmark.

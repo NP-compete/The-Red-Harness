@@ -385,6 +385,7 @@ async def read_prompt() -> dict[str, Any]:
 
 def _provider_of(model: str) -> str:
     """Which provider serves this name."""
+    from agent.src.agent.config.model import Provider, identify_model
     from agent.src.agent.llm import (
         is_claude_model,
         is_openai_model,
@@ -394,6 +395,9 @@ def _provider_of(model: str) -> str:
     name = (model or "").strip()
     if not name:
         return "unknown"
+    provider, _ = identify_model(name)
+    if not isinstance(provider, Provider):
+        return provider
     if is_claude_model(name):
         return "anthropic-vertex"
     if is_vertex_model(name):
@@ -407,10 +411,15 @@ def _provider_of(model: str) -> str:
 async def list_models() -> dict[str, Any]:
     """Which model answers, and which model each subagent uses."""
     from agent.src.agent.config import agent_config
+    from agent.src.agent.config.model import Provider
 
     def _name_of(raw: Any) -> str:
         if isinstance(raw, dict):
-            return str(raw.get("name") or "").strip()
+            name = str(raw.get("name") or "").strip()
+            provider = raw.get("provider")
+            if name and provider and provider not in {p.value for p in Provider}:
+                return f"{provider}:{name}"
+            return name
         return str(raw or "").strip()
 
     entries: list[dict[str, Any]] = []

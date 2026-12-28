@@ -72,6 +72,8 @@ dependencies = [
     "msgpack==1.2.3",
     "ldap3==2.9.1",
     "python-multipart>=0.0.31,<1",
+    "anthropic==1.17.0",
+    "langchain-anthropic==1.7.6",
 ]
 
 [project.optional-dependencies]

@@ -374,7 +374,7 @@ async def agent(runtime: ServerRuntime) -> Any:
         "Building agent '%s' (model=%s, provider=%s, temp=%s, max_tokens=%s, mcp_auth=%s)",
         agent_name,
         orch_spec.name,
-        orch_spec.provider.value,
+        orch_spec.provider_name,
         orch_temperature,
         orch_max_tokens or "default",
         bool(sso_token),

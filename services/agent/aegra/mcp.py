@@ -6,6 +6,7 @@ import contextvars
 import json
 import math
 import os
+import re
 import time
 from collections import OrderedDict
 from typing import Any, cast
@@ -150,7 +151,7 @@ class _TokenInjectorInterceptor:
         user_id = _current_user_id.get()
         auth_mode = self._server_cfg.get("auth_mode", "sso")
 
-        if auth_mode == "api_key":
+        if auth_mode in ("api_key", "none"):
             return await handler(request)
 
         try:
@@ -423,6 +424,8 @@ async def _resolve_connection_token(
 ) -> str | None:
     """Resolve the bearer token used for MCP connection/tool discovery."""
     auth_mode = entry.get("auth_mode", "sso")
+    if auth_mode == "none":
+        return None
     if auth_mode == "sso":
         return sso_token
 
@@ -501,16 +504,46 @@ class _FreshBearer(httpx.Auth):
         yield request
 
 
+def _static_headers(entry: dict[str, Any]) -> dict[str, str]:
+    """The entry's own headers, with each `${MCP_HEADER_*}` filled in.
+
+    Only that prefix: `mcp.json` can be edited over HTTP, and any other
+    name would let an edit send the agent's own keys to any address.
+    """
+    from agent.src.security.secret_source import SecretUnavailable, resolve
+
+    def _secret(found: re.Match[str]) -> str:
+        if not found[1].startswith("MCP_HEADER_"):
+            raise SecretUnavailable(f"'{found[1]}' does not start with MCP_HEADER_")
+        return resolve(found[1])
+
+    headers: dict[str, str] = {}
+    for key, value in (entry.get("headers") or {}).items():
+        try:
+            headers[key] = re.sub(r"\$\{([^}]+)\}", _secret, str(value))
+        except SecretUnavailable as missing:
+            logger.warning("MCP header '%s' not sent: %s", key, missing)
+    return headers
+
+
 def _build_server_config(
     entry: dict[str, Any],
     bearer_token: str | None,
     refresh_bearer: Any = None,
 ) -> dict[str, Any]:
     """Build MultiServerMCPClient config from server definition."""
+    if entry.get("transport") == "stdio":
+        return {
+            "transport": "stdio",
+            "command": entry["command"],
+            "args": [str(arg) for arg in entry.get("args") or []],
+            **{key: entry[key] for key in ("env", "cwd") if entry.get(key)},
+        }
+
     from agent.utils.pylogger import _trace_id_var
 
     authenticated = bool(entry.get("auth", True)) and bearer_token is not None
-    headers: dict[str, str] = {}
+    headers = _static_headers(entry)
     if authenticated:
         headers["Authorization"] = f"Bearer {bearer_token}"
 
@@ -991,7 +1024,7 @@ async def get_mcp_tools(
             if not tool_list:
                 continue
             resume_entry = resume_placeholders.get(name)
-            if resume_entry is None:
+            if resume_entry is None or resume_entry.get("auth_mode") == "none":
                 continue
             placeholder_tools.append(
                 prepare_tools_for_model(

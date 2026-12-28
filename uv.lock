@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12.2"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -5154,11 +5154,13 @@ dependencies = [
     { name = "aegra-api" },
     { name = "aegra-cli" },
     { name = "aiokafka" },
+    { name = "anthropic" },
     { name = "cachetools" },
     { name = "cryptography" },
     { name = "deepagents" },
     { name = "en-core-web-lg" },
     { name = "httpx" },
+    { name = "langchain-anthropic" },
     { name = "langchain-google-genai" },
     { name = "langchain-google-vertexai" },
     { name = "langchain-mcp-adapters" },
@@ -5225,12 +5227,14 @@ requires-dist = [
     { name = "aegra-api", specifier = "==0.10.8" },
     { name = "aegra-cli", specifier = "==0.10.8" },
     { name = "aiokafka", specifier = "==0.14.0" },
+    { name = "anthropic", specifier = "==1.17.0" },
     { name = "cachetools", specifier = "==7.2.1" },
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "deepagents", specifier = "==0.7.24" },
     { name = "en-core-web-lg", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "httpx", marker = "extra == 'dev'", specifier = "==0.28.1" },
+    { name = "langchain-anthropic", specifier = "==1.7.6" },
     { name = "langchain-google-genai", specifier = "==4.4.1" },
     { name = "langchain-google-vertexai", specifier = "==3.2.4" },
     { name = "langchain-mcp-adapters", specifier = "==0.3.2" },

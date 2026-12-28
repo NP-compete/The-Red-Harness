@@ -10,7 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from agent.src.agent.config import agent_config
 from agent.src.agent.config.model import (
     ModelSpec,
-    infer_provider,
+    identify_model,
     parse_model_config,
 )
 from agent.src.agent.config.resolver import to_virtual_skill_sources
@@ -134,10 +134,8 @@ def _normalize_model_to_dict(
 ) -> dict[str, Any] | Any:
     """Normalize model config (string or dict) to dict format."""
     if isinstance(raw_model, str):
-        return {
-            "provider": infer_provider(raw_model).value,
-            "name": raw_model,
-        }
+        provider, name = identify_model(raw_model.strip())
+        return {"provider": str(getattr(provider, "value", provider)), "name": name}
     elif isinstance(raw_model, dict):
         result = dict(raw_model)
         if strip_fallback and "fallback" in result:

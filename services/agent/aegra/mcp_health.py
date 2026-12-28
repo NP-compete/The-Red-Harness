@@ -1,6 +1,7 @@
 """Per-server MCP and LLM provider health checks with caching and OTEL gauges."""
 
 import asyncio
+import shutil
 import threading
 import time
 from typing import Any
@@ -100,6 +101,15 @@ async def _ping_mcp_server(
         return {"status": "unreachable", "error": str(exc)[:200]}
 
 
+async def _find_mcp_command(name: str, command: str) -> dict[str, Any]:
+    """Whether a stdio server could start. Starting it is not a probe."""
+    found = shutil.which(command) is not None
+    _emit_mcp_gauge(name, found)
+    if found:
+        return {"status": "healthy"}
+    return {"status": "unreachable", "error": f"command not found: {command}"}
+
+
 async def check_mcp_servers() -> dict[str, Any]:
     """Check health of all configured MCP servers (cached)."""
     global _cached_mcp_health, _cached_mcp_health_ts  # noqa: PLW0603
@@ -153,7 +163,9 @@ async def check_mcp_servers() -> dict[str, Any]:
     if probeable:
         names = list(probeable.keys())
         pings = [
-            _ping_mcp_server(
+            _find_mcp_command(name, cfg["command"])
+            if cfg.get("transport") == "stdio"
+            else _ping_mcp_server(
                 name=name,
                 url=cfg["url"],
                 timeout=min(cfg.get("timeout", 30), _HEALTH_CHECK_TIMEOUT),
@@ -193,7 +205,10 @@ async def check_llm_provider() -> dict[str, Any]:
     ):
         return _cached_llm_health
 
-    if settings.VLLM_BASE_URL:
+    named = _check_named_provider()
+    if named is not None:
+        result = named
+    elif settings.VLLM_BASE_URL:
         result = await _check_vllm(settings)
     else:
         result = _check_vertex_ai()
@@ -201,6 +216,36 @@ async def check_llm_provider() -> dict[str, Any]:
     _cached_llm_health = result
     _cached_llm_health_ts = now
     return result
+
+
+def _check_named_provider() -> dict[str, Any] | None:
+    """Whether a named provider's client builds, or nothing if none is used.
+
+    Building it finds a missing key or package without a paid call.
+    """
+    from agent.src.agent.config import agent_config
+    from agent.src.agent.config.model import Provider, parse_model_config
+    from agent.src.agent.provider_factory import create_model_from_spec
+
+    try:
+        spec = parse_model_config(agent_config.get_orchestrator_config()["model"])
+    except Exception:
+        logger.debug("Could not read the orchestrator model", exc_info=True)
+        return None
+    if isinstance(spec.provider, Provider):
+        return None
+
+    try:
+        create_model_from_spec(spec)
+    except Exception as exc:
+        _emit_llm_gauge(spec.provider, False)
+        return {
+            "status": "warning",
+            "provider": spec.provider,
+            "error": str(exc)[:200],
+        }
+    _emit_llm_gauge(spec.provider, True)
+    return {"status": "ok", "provider": spec.provider}
 
 
 async def _check_vllm(settings: Any) -> dict[str, Any]:
