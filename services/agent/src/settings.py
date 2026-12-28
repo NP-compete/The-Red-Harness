@@ -451,7 +451,7 @@ class Settings(BaseSettings):
         default={
             "claude-code": "claude -p --permission-mode acceptEdits",
             "codex": "codex exec --sandbox workspace-write -",
-            "gemini": "gemini --skip-trust --approval-mode auto_edit",
+            "gemini": "gemini --approval-mode auto_edit",
         }
     )
     #: The variables each agent may see, such as its own key. No agent sees
