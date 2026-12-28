@@ -48,6 +48,11 @@ CACHES: dict[str, str] = {
     "_ICON_CACHE": (
         "NO USER, deliberately: a server's icon image, the same bytes for everyone"
     ),
+    "_sessions": (
+        "NO USER, deliberately: which Claude Code session saw a conversation. "
+        "The key covers the ids of its replies, random for each reply, so two "
+        "people never share one even with the same words"
+    ),
 }
 
 _CACHEY = re.compile(r"cache|_cached|sessions|_store$", re.I)

@@ -4,7 +4,7 @@ import json
 import sys
 
 import pytest
-from agent.src.agent.claude_code_model import ClaudeCodeModel
+from agent.src.agent.claude_code_model import ClaudeCodeModel, _sessions
 from agent.src.agent.config.model import parse_model_config
 from agent.src.agent.provider_factory import create_model_from_spec
 from agent.src.exceptions import LLMError
@@ -35,6 +35,8 @@ def add(a: int, b: int) -> int:
 
 @pytest.fixture
 def answering(tmp_path):
+    _sessions.clear()
+
     def _make(**reply):
         log = tmp_path / "log"
         fake = tmp_path / "claude"
@@ -92,6 +94,55 @@ def test_what_happened_so_far_is_told_in_order(answering):
     assert said.content == "3"
     told = seen()["stdin"]
     assert told.index("sum") < told.index('add {"a": 1}') < told.index("RESULT of add")
+
+
+def test_the_next_step_resumes_and_sends_only_what_is_new(answering):
+    model, seen = answering(result="one", session_id="s1", total_cost_usd=0.5)
+    start = [SystemMessage("Be kind."), HumanMessage("first")]
+    said = model.invoke(start)
+    # The privacy rules may rewrite our reply before it comes back.
+    redacted = said.model_copy(update={"content": "***REDACTED***"})
+    then = [*start, redacted, HumanMessage("second")]
+
+    model, seen = answering(result="two", session_id="s1", total_cost_usd=0.75)
+    again = model.invoke(then)
+    child = seen()
+    assert child["argv"][child["argv"].index("--resume") + 1] == "s1"
+    assert child["stdin"] == "USER:\nsecond"
+    assert again.response_metadata["cost_usd"] == 0.25
+
+    # Asked again from the same point, the session has moved on.
+    model.invoke(then)
+    assert "--resume" not in seen()["argv"]
+    assert "first" in seen()["stdin"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        lambda m: [SystemMessage("Be curt."), *m[1:]],
+        lambda m: [m[0], HumanMessage("edited"), *m[2:]],
+    ],
+)
+def test_a_changed_past_starts_a_new_session(answering, changed):
+    model, seen = answering(result="one", session_id="s1")
+    start = [SystemMessage("Be kind."), HumanMessage("first")]
+    said = model.invoke(start)
+    model.invoke(changed([*start, said, HumanMessage("second")]))
+    assert "--resume" not in seen()["argv"]
+
+
+def test_a_session_the_cli_deleted_is_sent_whole(answering, tmp_path):
+    model, _ = answering(result="one", session_id="s1")
+    said = model.invoke([HumanMessage("first")])
+    fake = tmp_path / "claude"
+    fake.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        "if '--resume' in sys.argv: sys.exit('No conversation found: s1')\n"
+        "print(json.dumps({'result': sys.stdin.read()}))"
+    )
+    heard = model.invoke([HumanMessage("first"), said, HumanMessage("second")])
+    assert "first" in heard.content
 
 
 @pytest.mark.parametrize(

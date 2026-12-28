@@ -52,7 +52,8 @@ def test_claude_code_keeps_one_session_and_adds_up_what_it_spent(
     assert one[one.index("--tools") + 1] == ""
     assert "--safe-mode" in one
     assert (agent.spent.tokens_in, agent.spent.tokens_out) == (20, 4)
-    assert agent.spent.cost == 1.0
+    # The CLI reports the session's total, not the turn's.
+    assert agent.spent.cost == 0.5
 
 
 def test_a_claude_that_cannot_start_is_an_error_not_an_answer(
