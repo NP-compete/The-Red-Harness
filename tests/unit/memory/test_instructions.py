@@ -143,7 +143,7 @@ class TestInstructionsOverride:
         monkeypatch.setattr(instr, "_instructions_source", None)
 
         bundled = instr.load_memory_instructions()
-        assert "BMI" in bundled
+        assert USER_MEMORY_FILE in bundled
 
         (tmp_path / "memory_instructions.md").write_text("## Custom rules.")
         assert instr.load_memory_instructions() == "## Custom rules."

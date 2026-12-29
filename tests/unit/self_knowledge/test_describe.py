@@ -62,7 +62,15 @@ class TestWhatItCanDo:
 class TestWhatItCannotDo:
     def test_names_unconnected_servers_and_what_to_tell_the_user(self):
         out = _describe(_config(), unconnected=["slack"])
-        assert "slack" in out
+        assert "slack. Calling one returns an error" in out
+        assert "pauses the run" not in out
+
+    def test_it_promises_a_pause_only_where_the_run_does_pause(self, monkeypatch):
+        from agent.src.settings import settings
+
+        monkeypatch.setattr(settings, "MCP_AUTH_INTERRUPT", True)
+        out = _describe(_config(), unconnected=["slack"])
+        assert "pauses the run" in out
         assert "Settings" in out
 
     def test_dry_run_is_stated_as_a_fact_about_this_run(self):
@@ -140,3 +148,23 @@ class TestModelIdentity:
         out = build_self_description(model_name="")
 
         assert "running on the model" not in out
+
+
+def test_the_configuration_names_the_model_that_really_answers(monkeypatch):
+    from agent.src.agent.config import agent_config
+    from agent.src.infrastructure.middleware import _agent_config_block
+    from agent.src.settings import settings
+
+    monkeypatch.setattr(
+        agent_config, "get_orchestrator_config", lambda: {"model": "gemini-3.8-flash"}
+    )
+    monkeypatch.setattr(
+        agent_config,
+        "get_all_subagent_configs",
+        lambda: {"curator": {"model": "gemini-3.8-pro"}},
+    )
+    monkeypatch.setattr(settings, "MODEL_OVERRIDE", None)
+    assert "gemini-3.8-flash" in _agent_config_block()
+    monkeypatch.setattr(settings, "MODEL_OVERRIDE", "claude-code:sonnet")
+    assert "model: sonnet" in _agent_config_block()
+    assert "gemini" not in _agent_config_block()
