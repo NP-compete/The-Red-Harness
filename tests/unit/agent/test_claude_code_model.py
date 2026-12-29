@@ -79,6 +79,9 @@ async def test_a_tool_is_asked_for_and_not_run(answering, monkeypatch):
     assert "Be kind." in child["system"]
     assert "Add two numbers." in child["system"]
     assert "POSTGRES_PASSWORD" not in child["env"]
+    # The person's own cap on replies does not apply here.
+    ours = json.loads(child["argv"][child["argv"].index("--settings") + 1])
+    assert int(ours["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) > 8000
 
 
 def test_what_happened_so_far_is_told_in_order(answering):
