@@ -46,9 +46,10 @@ _CLAUDE_CODE = ("ANTHROPIC_*", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 _sessions: OrderedDict[str, tuple[str, float]] = OrderedDict()
 _MOST_SESSIONS = 500
 
-#: With `--json-schema` the CLI stops a reply at 8,000 tokens unless told
-#: otherwise, then tries the whole reply three more times and fails.
-_REPLY_LIMIT = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}
+#: The person's own settings file may cap replies for chat, and `--safe-mode`
+#: still applies it. A capped reply is tried again in full, then fails. This
+#: has to be a setting too: the file wins over an environment variable.
+_LIMITS = json.dumps({"env": {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}})
 
 #: Not called "tools": the CLI's model then tries to call them itself.
 _REPLY = {
@@ -180,7 +181,7 @@ class ClaudeCodeModel(BaseChatModel):
     ) -> dict[str, Any]:
         """One `claude -p`, in an empty directory, and its JSON reply."""
         argv = [self.command, "-p", "--safe-mode", "--strict-mcp-config"]
-        argv += ["--tools", ""]
+        argv += ["--settings", _LIMITS, "--tools", ""]
         if session:
             argv += ["--resume", session]
         argv += ["--model", self.model_name, "--output-format", "json"]
@@ -199,7 +200,7 @@ class ClaudeCodeModel(BaseChatModel):
                     text=True,
                     timeout=self.timeout_seconds,
                     cwd=empty,
-                    env=child_environment(_CLAUDE_CODE) | _REPLY_LIMIT,
+                    env=child_environment(_CLAUDE_CODE),
                 )
             except FileNotFoundError as missing:
                 raise LLMError(f"'{self.command}' is not installed") from missing
