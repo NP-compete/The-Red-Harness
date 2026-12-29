@@ -79,6 +79,8 @@ async def test_a_tool_is_asked_for_and_not_run(answering, monkeypatch):
     assert "Be kind." in child["system"]
     assert "Add two numbers." in child["system"]
     assert "POSTGRES_PASSWORD" not in child["env"]
+    # Without it a structured reply is cut off at 8,000 tokens.
+    assert "CLAUDE_CODE_MAX_OUTPUT_TOKENS" in child["env"]
 
 
 def test_what_happened_so_far_is_told_in_order(answering):
