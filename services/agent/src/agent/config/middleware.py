@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
@@ -171,6 +172,26 @@ class ModelFallbackConfig(BaseModel):
     fallback_model: str = ""
 
 
+class AnswerCheckConfig(BaseModel):
+    """Config for AnswerCheckMiddleware — a second model checks each answer."""
+
+    enabled: bool = False
+    model: str = ""
+    max_rounds: int = Field(default=2, ge=1)
+    only_when: str = ""
+    max_result_chars: int = Field(default=4000, ge=200)
+
+    @model_validator(mode="after")
+    def _usable(self) -> AnswerCheckConfig:
+        if self.enabled and not self.model:
+            raise ValueError("answer_check needs a model to check with")
+        try:
+            re.compile(self.only_when)
+        except re.error as error:
+            raise ValueError(f"answer_check.only_when: {error}") from error
+        return self
+
+
 class ToolRetryConfig(BaseModel):
     """Config for ToolRetryMiddleware — retry specific tools."""
 
@@ -226,6 +247,7 @@ class MiddlewareDefaults(BaseModel):
     tool_exclusion: ToolExclusionConfig = Field(default_factory=ToolExclusionConfig)
     model_retry: ModelRetryConfig = Field(default_factory=ModelRetryConfig)
     model_fallback: ModelFallbackConfig = Field(default_factory=ModelFallbackConfig)
+    answer_check: AnswerCheckConfig = Field(default_factory=AnswerCheckConfig)
     tool_retry: ToolRetryConfig = Field(default_factory=ToolRetryConfig)
     tool_output: ToolOutputConfig = Field(default_factory=ToolOutputConfig)
     spend_limit: SpendLimitConfig = Field(default_factory=SpendLimitConfig)
@@ -264,6 +286,7 @@ class ResolvedMiddlewareConfig(BaseModel):
     tool_exclusion: ToolExclusionConfig = Field(default_factory=ToolExclusionConfig)
     model_retry: ModelRetryConfig = Field(default_factory=ModelRetryConfig)
     model_fallback: ModelFallbackConfig = Field(default_factory=ModelFallbackConfig)
+    answer_check: AnswerCheckConfig = Field(default_factory=AnswerCheckConfig)
     tool_retry: ToolRetryConfig = Field(default_factory=ToolRetryConfig)
     tool_output: ToolOutputConfig = Field(default_factory=ToolOutputConfig)
     spend_limit: SpendLimitConfig = Field(default_factory=SpendLimitConfig)
@@ -361,6 +384,7 @@ def resolve_middleware(
         tool_exclusion=defaults.tool_exclusion,
         model_retry=defaults.model_retry,
         model_fallback=defaults.model_fallback,
+        answer_check=defaults.answer_check,
         tool_retry=defaults.tool_retry,
         tool_output=tool_output,
         spend_limit=defaults.spend_limit,
