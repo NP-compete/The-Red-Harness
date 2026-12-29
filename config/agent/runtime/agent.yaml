@@ -381,6 +381,19 @@ middleware:
     fallback_model: "google_genai:gemini-3.8-flash"
     # Requires GOOGLE_API_KEY for Developer API, or matching Vertex AI config.
     # Enable when fallback model uses same auth as primary.
+  # A second model reads each answer that used tools, before it is sent,
+  # and sends it back if it finds a concrete mistake. A stronger model
+  # than the main one helps most. Each check is another model call on
+  # the whole conversation, and replies appear at once, not word by word.
+  answer_check:
+    enabled: false
+    model: ""  # provider:name, such as anthropic:claude-sonnet-5-6
+    max_rounds: 2
+    # A pattern the answer has to match to be checked. Empty checks
+    # every answer that followed a tool call.
+    only_when: ""
+    # Longer messages and tool results are cut to this for the checker.
+    max_result_chars: 4000
   tool_retry:
     enabled: true
     max_retries: 2

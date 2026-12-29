@@ -57,6 +57,12 @@ Global middleware defaults from agent.yaml.
 | `model_fallback` | ModelFallbackConfig | _(section)_ |  |
 | `model_fallback.enabled` | bool | `False` |  |
 | `model_fallback.fallback_model` | str | `''` |  |
+| `answer_check` | AnswerCheckConfig | _(section)_ |  |
+| `answer_check.enabled` | bool | `False` |  |
+| `answer_check.model` | str | `''` |  |
+| `answer_check.max_rounds` | int | `2` |  |
+| `answer_check.only_when` | str | `''` |  |
+| `answer_check.max_result_chars` | int | `4000` |  |
 | `tool_retry` | ToolRetryConfig | _(section)_ |  |
 | `tool_retry.enabled` | bool | `False` |  |
 | `tool_retry.max_retries` | int | `2` |  |

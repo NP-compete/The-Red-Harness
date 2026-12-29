@@ -845,6 +845,10 @@ def _append_guardrails(
     if pii_cfg.enabled and pii_cfg.rules:
         target.extend(_build_pii_middleware(pii_cfg))
 
+    # After the PII rules, so the checker only sees scrubbed text.
+    if resolved.answer_check.enabled:
+        target.append(_build_answer_check(resolved.answer_check))
+
 
 def build_excluded_middleware(
     resolved: ResolvedMiddlewareConfig,
@@ -1186,6 +1190,22 @@ def _build_model_fallback(fallback_model: str) -> Any | None:
     except Exception as e:
         logger.warning("ModelFallbackMiddleware init failed (check model auth): %s", e)
         return None
+
+
+def _build_answer_check(config: Any) -> Any:
+    """Build AnswerCheckMiddleware with its own model."""
+    from agent.src.agent.answer_check import AnswerCheckMiddleware
+    from agent.src.agent.config.model import ModelSpec, identify_model
+    from agent.src.agent.provider_factory import create_model_from_spec
+
+    # Not parse_model_config: MODEL_OVERRIDE would make the agent check itself.
+    provider, name = identify_model(config.model.strip())
+    return AnswerCheckMiddleware(
+        create_model_from_spec(ModelSpec(provider=provider, name=name)),
+        max_rounds=config.max_rounds,
+        only_when=config.only_when,
+        max_result_chars=config.max_result_chars,
+    )
 
 
 def _build_tool_retry(config: Any) -> Any | None:
