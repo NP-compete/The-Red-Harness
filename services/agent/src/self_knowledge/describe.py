@@ -134,15 +134,23 @@ def build_self_description(
     lines: list[str] = []
 
     if unconnected:
-        lines.append(
-            "- Not connected yet: "
-            f"{', '.join(sorted(unconnected))}. Do not refuse these and do "
-            "not ask the user to go and connect them. If one is needed, call "
-            "its tool as you normally would: that pauses the run, offers the "
-            "user a Connect button, and resumes where it left off once they "
-            f"connect. Only point at {settings.MCP_SETTINGS_PATH} if calling "
-            "the tool tells you the user has already declined."
-        )
+        names = ", ".join(sorted(unconnected))
+        if settings.MCP_AUTH_INTERRUPT:
+            lines.append(
+                f"- Not connected yet: {names}. Do not refuse these and do "
+                "not ask the user to go and connect them. If one is needed, "
+                "call its tool as you normally would: that pauses the run, "
+                "offers the user a Connect button, and resumes where it left "
+                f"off once they connect. Only point at "
+                f"{settings.MCP_SETTINGS_PATH} if calling the tool tells you "
+                "the user has already declined."
+            )
+        else:
+            lines.append(
+                f"- Not connected yet: {names}. Calling one returns an error, "
+                "so only a question that depends on one of these has to wait. "
+                "Do not refuse anything else for a missing integration."
+            )
 
     if dry_run:
         lines.append(

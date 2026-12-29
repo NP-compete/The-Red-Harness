@@ -13,9 +13,7 @@ PER_TOKEN = 4
 
 TARGET_TOKENS = 3000
 
-PROMPT_CEILING_TOKENS = 3400
-
-PLATFORM_CEILING_TOKENS = 1300
+PLATFORM_CEILING_TOKENS = 550
 
 
 def _tokens(text: str) -> int:
@@ -66,40 +64,18 @@ class TestThePlatformsShare:
         assert compact - len(shipped) < 5000
 
 
-class TestTheShippedPromptOnlyShrinks:
-    def test_it_is_under_the_ratchet(self, shipped):
-        count = _tokens(shipped)
-        assert count <= PROMPT_CEILING_TOKENS, (
-            f"PROMPT.md is {count} tokens, over the ceiling of "
-            f"{PROMPT_CEILING_TOKENS}. Every turn pays this before the "
-            "person has typed anything. Lower the ceiling when you cut it; "
-            "do not raise it."
-        )
-
-    def test_the_ratchet_is_honest_about_the_gap(self):
-        assert PROMPT_CEILING_TOKENS > TARGET_TOKENS, (
-            "the ceiling has reached the target — PERF-3 is met, so delete "
-            "this test and assert the target directly"
-        )
-
-    def test_the_ceiling_is_close_to_the_real_size(self, shipped):
-        """A ceiling far above the truth is not a ratchet."""
-        assert _tokens(shipped) > PROMPT_CEILING_TOKENS * 0.9
-
-
 class TestTheWholeSystemPrompt:
-    def test_it_misses_perf_3_and_that_is_recorded(self, shipped, platform_additions):
-        """Written as an inequality so it cannot pass hollow."""
+    def test_it_meets_perf_3(self, shipped, platform_additions):
         whole = _tokens(shipped) + platform_additions
-        assert whole > TARGET_TOKENS, (
-            f"the system prompt is now {whole} tokens, inside PERF-3's "
-            f"{TARGET_TOKENS}. Flip PERF-3 in the PRD and replace this file "
-            "with a plain assertion against the target."
+        assert whole <= TARGET_TOKENS, (
+            f"the system prompt is {whole} tokens, over PERF-3's "
+            f"{TARGET_TOKENS}. Every turn pays this before the person has "
+            "typed anything. Cut something; do not raise it."
         )
 
 
 class TestThePlatformsShareIsGated:
-    """The 1,036-token memory block is not sent unconditionally."""
+    """The memory block is not sent unconditionally."""
 
     def test_the_memory_block_is_behind_the_flag(self):
         import inspect
@@ -112,7 +88,7 @@ class TestThePlatformsShareIsGated:
         assert gated < appended, (
             "the memory instructions are appended outside the "
             "`user_memory_enabled` check, so a deployment with memory off "
-            "pays 1,036 tokens a turn for instructions about a tool it does "
+            "pays for it every turn, in for instructions about a tool it does "
             "not have"
         )
 

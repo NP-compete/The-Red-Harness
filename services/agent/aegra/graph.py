@@ -291,6 +291,7 @@ async def agent(runtime: ServerRuntime) -> Any:
         wrap_mcp_tools_for_auth,
     )
     from agent.src.agent.config import agent_config
+    from agent.src.agent.skills_prompt import use_short_skills_prompt
     from agent.src.infrastructure.async_tasks import build_async_middleware
     from agent.src.infrastructure.backend import get_configured_backend
     from agent.src.infrastructure.providers import (
@@ -662,6 +663,7 @@ async def agent(runtime: ServerRuntime) -> Any:
                 "upgrade deepagents to activate human-in-the-loop approval"
             )
 
+    use_short_skills_prompt()
     _inner_graph = create_deep_agent(**create_kwargs)
 
     compiled: Any = _inner_graph

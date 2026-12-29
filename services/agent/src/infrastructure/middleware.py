@@ -97,11 +97,14 @@ def build_opa_middleware() -> Any | None:
 def _agent_config_block() -> str:
     """One static line per fact the agent cannot otherwise know."""
     from agent.src.agent.config import agent_config
+    from agent.src.agent.config.model import parse_model_config
 
     def _name_of(raw: Any) -> str:
-        if isinstance(raw, dict):
-            return str(raw.get("name") or "").strip()
-        return str(raw or "").strip()
+        try:
+            # MODEL_OVERRIDE wins here, as it does when the model is built.
+            return str(parse_model_config(raw or "").name)
+        except (TypeError, ValueError):
+            return ""
 
     lines: list[str] = []
     try:

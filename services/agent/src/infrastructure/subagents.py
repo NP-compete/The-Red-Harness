@@ -452,6 +452,7 @@ def _build_compiled_subagent(
     """Build a CompiledSubAgent (pre-compiled graph as Runnable)."""
     from deepagents import create_deep_agent
 
+    from agent.src.agent.skills_prompt import use_short_skills_prompt
     from agent.src.infrastructure.backend import get_configured_backend
 
     if not agent_cfg.get("model"):
@@ -494,6 +495,7 @@ def _build_compiled_subagent(
     if middleware:
         create_kwargs["middleware"] = middleware
 
+    use_short_skills_prompt()
     _inner = create_deep_agent(**create_kwargs)
 
     runnable: Any = _inner
