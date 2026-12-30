@@ -95,6 +95,14 @@ in whatever form the user asked for it.{must}
 The actions the host can run:
 {actions}"""
 
+#: A plain reply takes the CLI two turns. More means its model tried to call
+#: an action itself, was told there is no such tool, and may have given up.
+_PLAIN_TURNS = 2
+_ACT_AFTER_ALL = """HOST:
+The actions do work, but only when you list them in `host_actions`; calling
+one yourself always fails. If anything is left to do, list the next action
+now. If your message above was complete, send it again."""
+
 
 class ClaudeCodeModel(BaseChatModel):
     """A chat model that asks the `claude` command for each reply."""
@@ -151,6 +159,10 @@ class ClaudeCodeModel(BaseChatModel):
                 raise
             spent = 0.0
             reply = self._run(system, _transcript(messages), bool(actions))
+        if actions and _gave_up(reply):
+            reply = _merged(
+                reply, self._run(system, _ACT_AFTER_ALL, True, reply["session_id"])
+            )
         said = _message(reply)
         total = reply.get("total_cost_usd") or 0.0
         said.response_metadata["cost_usd"] = total - spent
@@ -258,6 +270,34 @@ def _transcript(messages: list[BaseMessage]) -> str:
         else:
             turns.append(f"USER:\n{_text(message)}")
     return "\n\n".join(turns)
+
+
+def _gave_up(reply: dict[str, Any]) -> bool:
+    """Whether a reply that asks for nothing came after a call that failed."""
+    return bool(
+        reply.get("session_id")
+        and (reply.get("num_turns") or 0) > _PLAIN_TURNS
+        and not reply["structured_output"].get("host_actions")
+    )
+
+
+def _merged(first: dict[str, Any], second: dict[str, Any]) -> dict[str, Any]:
+    """The second reply if it acts, else the first; either way both are paid."""
+    acts = second["structured_output"].get("host_actions")
+    used = [reply.get("usage") or {} for reply in (first, second)]
+    return {
+        **second,
+        "structured_output": (second if acts else first)["structured_output"],
+        "usage": {
+            name: sum(one.get(name) or 0 for one in used)
+            for name in (
+                "input_tokens",
+                "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+                "output_tokens",
+            )
+        },
+    }
 
 
 def _message(reply: dict[str, Any]) -> AIMessage:

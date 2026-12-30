@@ -84,6 +84,48 @@ async def test_a_tool_is_asked_for_and_not_run(answering, monkeypatch):
     assert int(ours["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) > 8000
 
 
+@pytest.mark.parametrize(
+    ("turns", "second_acts", "asked", "text"),
+    [
+        (2, True, 1, "no tools"),  # a plain answer is left alone
+        (4, True, 2, ""),
+        (4, False, 2, "no tools"),  # it was the answer after all
+    ],
+)
+def test_a_reply_after_a_failed_call_is_asked_again(
+    monkeypatch, turns, second_acts, asked, text
+):
+    _sessions.clear()
+    usage = {"input_tokens": 1, "output_tokens": 2}
+    gave_up = {
+        "structured_output": {"text": "no tools", "host_actions": []},
+        "num_turns": turns,
+        "session_id": "s1",
+        "total_cost_usd": 0.5,
+        "usage": usage,
+    }
+    acts = _acts("add", "{}")["structured_output"]
+    done = {"text": "same", "host_actions": []}
+    second = {
+        **gave_up,
+        "structured_output": acts if second_acts else done,
+        "total_cost_usd": 0.75,
+    }
+    replies, calls = [gave_up, second], []
+
+    def run(self, system, transcript, acting, session=""):
+        calls.append(session)
+        return replies[len(calls) - 1]
+
+    monkeypatch.setattr(ClaudeCodeModel, "_run", run)
+    said = ClaudeCodeModel(model_name="sonnet").bind_tools([add]).invoke("1+2?")
+    assert calls == ["", "s1"][:asked]
+    assert said.content == text
+    assert len(said.tool_calls) == (asked == 2 and second_acts)
+    assert said.usage_metadata["output_tokens"] == 2 * asked
+    assert said.response_metadata["cost_usd"] == (0.75 if asked == 2 else 0.5)
+
+
 def test_what_happened_so_far_is_told_in_order(answering):
     model, seen = answering(result="3")
     call = {"name": "add", "args": {"a": 1}, "id": "c"}
