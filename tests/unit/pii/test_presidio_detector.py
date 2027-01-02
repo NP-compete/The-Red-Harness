@@ -8,7 +8,11 @@ pytest.importorskip("presidio_analyzer")
 
 from agent.src.pii.config import ActionType, PIIRule
 from agent.src.pii.detector import PIIMatch
-from agent.src.pii.presidio_detector import _RULE_TO_ENTITY, PresidioDetector
+from agent.src.pii.presidio_detector import (
+    _RULE_TO_ENTITY,
+    PresidioDetector,
+    _is_place,
+)
 
 
 def _rule(
@@ -320,6 +324,60 @@ class TestAppNamesAndCodeAreNotPlaces:
 
     def test_an_ignored_name_stays_and_the_place_beside_it_goes(self, places):
         assert places('{"app_name": "spotify", "city": "Paris"}') == ["Paris"]
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "0.1288",
+            "x28",
+            "HSPE1",
+            "M-026",
+            "RMA-6810",
+            "radioSystemCode",
+            "pages(apis.spotify",
+            "0.5 6.9",
+            "C3:1.00 G3:0.88",
+            "dict[str",
+            "3.5.3",
+        ],
+    )
+    def test_numbers_and_identifiers_are_not_places(self, value):
+        assert not _is_place(value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "Paris",
+            "paris",
+            "NEW DELHI",
+            "1600 Pennsylvania Avenue",
+            "12 Main Street Apt B-4",
+            "MacArthur",
+            "McAllen",
+            "D-10115 Berlin",
+            "Paris (France)",
+            "Stratford-upon-Avon",
+            "St.Louis",
+            "Évry",
+            "UK",
+            "DeKalb",
+            "O'Fallon",
+            "L'Aquila",
+            "El-Arish",
+            "Mt.Vernon",
+            "Paris/France",
+            "Berlin,10115",
+            "Hauptstr.12",
+            "E\u0301vry",
+            "渋谷区1-2-3",
+            "[Berlin]",
+            "Paris:",
+            'Paris"}',
+            "東京",
+        ],
+    )
+    def test_names_and_addresses_are_places(self, value):
+        assert _is_place(value)
 
     def test_code_is_not_a_place(self, places):
         assert not places("for a in pages(apis.spotify.show_album_library):")

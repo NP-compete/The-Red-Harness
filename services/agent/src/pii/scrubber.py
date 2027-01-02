@@ -235,10 +235,15 @@ class PIIScrubber:
     def set_shared_container(self, container: dict[str, str]) -> None:
         """Register *container* as the shared token map target for this request."""
         _shared_token_map_ref.set(container)
-        self._instance_container: "dict[str, str] | None" = container
 
     def _get_shared_container(self) -> "dict[str, str] | None":
-        return _shared_token_map_ref.get() or getattr(self, "_instance_container", None)
+        # Never kept on the scrubber: every request shares that one, and a
+        # second request would put the first one's values in its reply.
+        return _shared_token_map_ref.get()
+
+    def clear_shared_container(self) -> None:
+        """Forget this request's container."""
+        _shared_token_map_ref.set(None)
 
     def snapshot_to_container(self) -> None:
         """Copy the current token map into the shared container (if registered)."""

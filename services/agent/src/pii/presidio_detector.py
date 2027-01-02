@@ -20,9 +20,25 @@ _RULE_TO_ENTITY: dict[str, str] = {
     "address": "LOCATION",
 }
 
-#: `apis.spotify`, `album_library`, `x=1`: spaCy reads code as places too.
-#: Lowercase around the dot, so "Washington D.C" is still a place.
-_CODE = re.compile(r"[a-z]\.[a-z]|[_=]")
+#: spaCy also reads numbers, registers, gene names and code as places:
+#: `0.128`, `x28`, `HSPE1`, `radioSystemCode`, `apis.spotify`. Hiding
+#: those changes the task. A digit counts as code unless a word is
+#: beside it, and three lowercase letters before a capital leave
+#: "MacArthur" and "DeKalb" alone.
+_CODE = re.compile(
+    r"[a-z]\.[a-z]|[a-z]{3}[A-Z]|[_=<>{}\[\]|\\:;`$]|\w\(|^(?=.*\d)(?!.*[^\W\d_A-Z]{4})"
+)
+
+_NOT_LATIN = re.compile(r"[^\W\d_\x00-\u024f]")
+
+
+def _is_place(value: str) -> bool:
+    """True unless every part of the value is clearly code or a number."""
+    if _NOT_LATIN.search(value):
+        return True
+    parts = (p.strip("()[]{},.;:!?\"'`") for p in re.split(r"[\s,/]+", value))
+    return any(re.search(r"\w", p) and not _CODE.search(p) for p in parts)
+
 
 _MOST_TEXTS = 5000
 
@@ -113,7 +129,7 @@ class PresidioDetector:
             value = text[start:end]
             if value.casefold() in {name.casefold() for name in rule.ignore}:
                 continue
-            if entity == "LOCATION" and _CODE.search(value):
+            if entity == "LOCATION" and not _is_place(value):
                 continue
             deduped.append(
                 PIIMatch(

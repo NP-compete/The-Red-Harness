@@ -299,19 +299,17 @@ class TestClearContainer:
 
     def test_clears_when_owned(self):
         mock_scrubber = MagicMock()
-        mock_scrubber._instance_container = {"[X]": "y"}
         with patch("agent.src.pii.get_scrubber", return_value=mock_scrubber):
             wrapper = PIIAwareRunnable(MagicMock())
             wrapper._clear_container(owned=True)
-            assert mock_scrubber._instance_container is None
+            mock_scrubber.clear_shared_container.assert_called_once_with()
 
     def test_does_nothing_when_not_owned(self):
         mock_scrubber = MagicMock()
-        mock_scrubber._instance_container = {"[X]": "y"}
         with patch("agent.src.pii.get_scrubber", return_value=mock_scrubber):
             wrapper = PIIAwareRunnable(MagicMock())
             wrapper._clear_container(owned=False)
-            assert mock_scrubber._instance_container == {"[X]": "y"}
+            mock_scrubber.clear_shared_container.assert_not_called()
 
     def test_no_error_when_scrubber_missing(self):
         with patch("agent.src.pii.get_scrubber", return_value=None):
@@ -912,3 +910,29 @@ class TestAstreamEvents:
                 async for _ in wrapper.astream_events("input"):
                     pass
                 mock_clear.assert_called_once_with(True)
+
+
+async def test_requests_at_the_same_time_do_not_share_values():
+    """One scrubber serves every request, so the map must not live on it."""
+    import asyncio
+
+    from agent.src.pii.config import PIIConfig, PIIRule
+    from agent.src.pii.scrubber import PIIScrubber
+
+    scrubber = PIIScrubber(PIIConfig(enabled=True, rules=[PIIRule(name="email")]))
+    maps = {}
+
+    async def request(name):
+        wrapper = PIIAwareRunnable(MagicMock())
+        container, owned = wrapper._setup_container()
+        scrubber.scrub(f"{name}@example.com")
+        await asyncio.sleep(0)
+        # The graph runs nodes in child tasks: they must reach this map
+        await asyncio.create_task(asyncio.to_thread(scrubber.snapshot_to_container))
+        maps[name] = dict(container)
+        wrapper._clear_container(owned)
+
+    with patch("agent.src.pii.get_scrubber", return_value=scrubber):
+        await asyncio.gather(request("ann"), request("bob"))
+    assert list(maps["ann"].values()) == ["ann@example.com"]
+    assert list(maps["bob"].values()) == ["bob@example.com"]
