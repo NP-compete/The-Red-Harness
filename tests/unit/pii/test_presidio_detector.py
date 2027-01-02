@@ -369,6 +369,10 @@ class TestAppNamesAndCodeAreNotPlaces:
             "Berlin,10115",
             "Hauptstr.12",
             "E\u0301vry",
+            "渋谷区1-2-3",
+            "[Berlin]",
+            "Paris:",
+            'Paris"}',
             "東京",
         ],
     )

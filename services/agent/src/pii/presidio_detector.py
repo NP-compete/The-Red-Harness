@@ -29,11 +29,15 @@ _CODE = re.compile(
     r"[a-z]\.[a-z]|[a-z]{3}[A-Z]|[_=<>{}\[\]|\\:;`$]|\w\(|^(?=.*\d)(?!.*[^\W\d_A-Z]{4})"
 )
 
+_NOT_LATIN = re.compile(r"[^\W\d_\x00-\u024f]")
+
 
 def _is_place(value: str) -> bool:
     """True unless every part of the value is clearly code or a number."""
-    parts = [p for p in re.split(r"[\s,/]+", value) if re.search(r"\w", p)]
-    return any(not _CODE.search(part) for part in parts)
+    if _NOT_LATIN.search(value):
+        return True
+    parts = (p.strip("()[]{},.;:!?\"'`") for p in re.split(r"[\s,/]+", value))
+    return any(re.search(r"\w", p) and not _CODE.search(p) for p in parts)
 
 
 _MOST_TEXTS = 5000
