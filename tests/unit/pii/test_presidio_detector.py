@@ -8,7 +8,11 @@ pytest.importorskip("presidio_analyzer")
 
 from agent.src.pii.config import ActionType, PIIRule
 from agent.src.pii.detector import PIIMatch
-from agent.src.pii.presidio_detector import _RULE_TO_ENTITY, PresidioDetector
+from agent.src.pii.presidio_detector import (
+    _RULE_TO_ENTITY,
+    PresidioDetector,
+    _is_place,
+)
 
 
 def _rule(
@@ -320,6 +324,38 @@ class TestAppNamesAndCodeAreNotPlaces:
 
     def test_an_ignored_name_stays_and_the_place_beside_it_goes(self, places):
         assert places('{"app_name": "spotify", "city": "Paris"}') == ["Paris"]
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "0.1288",
+            "x28",
+            "HSPE1",
+            "M-026",
+            "RMA-6810",
+            "TrainerFn",
+            "dict[str",
+            "3.5.3",
+        ],
+    )
+    def test_numbers_and_identifiers_are_not_places(self, value):
+        assert not _is_place(value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "Paris",
+            "paris",
+            "NEW DELHI",
+            "New York",
+            "1600 Pennsylvania Avenue",
+            "McAllen",
+            "Évry",
+            "東京",
+        ],
+    )
+    def test_names_and_addresses_are_places(self, value):
+        assert _is_place(value)
 
     def test_code_is_not_a_place(self, places):
         assert not places("for a in pages(apis.spotify.show_album_library):")

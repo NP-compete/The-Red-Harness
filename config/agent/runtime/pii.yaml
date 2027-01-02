@@ -40,10 +40,12 @@ rules:
     # name, not a postal address: "Datadog", "France" and "1600
     # Pennsylvania Avenue" all score 0.85, so no confidence threshold
     # separates them. Blocking on it refused almost every real
-    # prompt. Redact keeps the control acting — the value is masked —
-    # without the agent refusing to answer.
-    strategy: redact
+    # prompt. Scrub keeps the control acting — the model sees
+    # [PLACE_1] — and puts the value back in replies and tool calls,
+    # so a file or query the model writes is still right.
+    strategy: scrub
     provider: presidio
+    label: PLACE
     # Apps people name here, which it takes for places. Anything that
     # looks like code is left alone as well.
     ignore: [Atlan, Atlassian, Confluence, Datadog, Dataverse, GitLab, Jira, Miro, Spotify]

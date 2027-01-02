@@ -20,9 +20,20 @@ _RULE_TO_ENTITY: dict[str, str] = {
     "address": "LOCATION",
 }
 
-#: `apis.spotify`, `album_library`, `x=1`: spaCy reads code as places too.
+#: spaCy also reads numbers, registers, gene names and code as places:
+#: `0.128`, `x28`, `HSPE1`, `TrainerFn`, `apis.spotify`. Hiding those
+#: changes the task. A place has a whole word in it ("Paris",
+#: "paris", "PARIS") and no code.
 #: Lowercase around the dot, so "Washington D.C" is still a place.
-_CODE = re.compile(r"[a-z]\.[a-z]|[_=]")
+_PLACE_WORD = re.compile(r"(?<!\w)[^\W\d_]{3,}(?!\w)|[^\x00-\u024f]")
+_CODE = re.compile(
+    r"[a-z]\.[a-z]|[a-z]{2}[A-Z]|[A-Z]-\d|\d\.\d|[_=<>{}()\[\]|\\:;\"`$]"
+)
+
+
+def _is_place(value: str) -> bool:
+    return bool(_PLACE_WORD.search(value)) and not _CODE.search(value)
+
 
 _MOST_TEXTS = 5000
 
@@ -113,7 +124,7 @@ class PresidioDetector:
             value = text[start:end]
             if value.casefold() in {name.casefold() for name in rule.ignore}:
                 continue
-            if entity == "LOCATION" and _CODE.search(value):
+            if entity == "LOCATION" and not _is_place(value):
                 continue
             deduped.append(
                 PIIMatch(
