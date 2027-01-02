@@ -21,21 +21,19 @@ _RULE_TO_ENTITY: dict[str, str] = {
 }
 
 #: spaCy also reads numbers, registers, gene names and code as places:
-#: `0.128`, `x28`, `HSPE1`, `TrainerFn`, `apis.spotify`. Hiding those
-#: changes the task. One plain word of three letters makes the whole
-#: value a place, so "D-10115 Berlin" and "Paris (France)" still are.
-_PLACE_WORD = re.compile(r"(?:St\.)?[^\W\d_]{3,}(?:[-'’][^\W\d_]+)*")
-_NOT_LATIN = re.compile(r"[^\W\d_\x00-\u024f]")
-_CAMEL_CASE = re.compile(r"(?!Ma?c[A-Z])\w*[a-z][A-Z]")
+#: `0.128`, `x28`, `HSPE1`, `radioSystemCode`, `apis.spotify`. Hiding
+#: those changes the task. A digit counts as code unless a word is
+#: beside it, and three lowercase letters before a capital leave
+#: "MacArthur" and "DeKalb" alone.
+_CODE = re.compile(
+    r"[a-z]\.[a-z]|[a-z]{3}[A-Z]|[_=<>{}\[\]|\\:;`$]|\w\(|^(?=.*\d)(?!.*[^\W\d_A-Z]{4})"
+)
 
 
 def _is_place(value: str) -> bool:
-    words = (word.strip("()[]{},.;:!?\"'") for word in value.split())
-    return any(
-        _NOT_LATIN.search(word)
-        or (_PLACE_WORD.fullmatch(word) and not _CAMEL_CASE.match(word))
-        for word in words
-    )
+    """True unless every part of the value is clearly code or a number."""
+    parts = [p for p in re.split(r"[\s,/]+", value) if re.search(r"\w", p)]
+    return any(not _CODE.search(part) for part in parts)
 
 
 _MOST_TEXTS = 5000
