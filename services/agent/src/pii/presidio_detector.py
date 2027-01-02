@@ -22,17 +22,20 @@ _RULE_TO_ENTITY: dict[str, str] = {
 
 #: spaCy also reads numbers, registers, gene names and code as places:
 #: `0.128`, `x28`, `HSPE1`, `TrainerFn`, `apis.spotify`. Hiding those
-#: changes the task. A place has a whole word in it ("Paris",
-#: "paris", "PARIS") and no code.
-#: Lowercase around the dot, so "Washington D.C" is still a place.
-_PLACE_WORD = re.compile(r"(?<!\w)[^\W\d_]{3,}(?!\w)|[^\x00-\u024f]")
-_CODE = re.compile(
-    r"[a-z]\.[a-z]|[a-z]{2}[A-Z]|[A-Z]-\d|\d\.\d|[_=<>{}()\[\]|\\:;\"`$]"
-)
+#: changes the task. One plain word of three letters makes the whole
+#: value a place, so "D-10115 Berlin" and "Paris (France)" still are.
+_PLACE_WORD = re.compile(r"(?:St\.)?[^\W\d_]{3,}(?:[-'’][^\W\d_]+)*")
+_NOT_LATIN = re.compile(r"[^\W\d_\x00-\u024f]")
+_CAMEL_CASE = re.compile(r"(?!Ma?c[A-Z])\w*[a-z][A-Z]")
 
 
 def _is_place(value: str) -> bool:
-    return bool(_PLACE_WORD.search(value)) and not _CODE.search(value)
+    words = (word.strip("()[]{},.;:!?\"'") for word in value.split())
+    return any(
+        _NOT_LATIN.search(word)
+        or (_PLACE_WORD.fullmatch(word) and not _CAMEL_CASE.match(word))
+        for word in words
+    )
 
 
 _MOST_TEXTS = 5000

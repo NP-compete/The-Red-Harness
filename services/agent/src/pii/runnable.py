@@ -127,15 +127,15 @@ class PIIAwareRunnable:
             return {}, False
 
     def _clear_container(self, owned: bool) -> None:
-        """Clear the instance-level container reference on the scrubber after a request."""
+        """Clear this request's container reference after it ends."""
         if not owned:
             return
         try:
             from agent.src.pii import get_scrubber
 
             s = get_scrubber()
-            if s and getattr(s, "_instance_container", None) is not None:
-                s._instance_container = None
+            if s:
+                s.clear_shared_container()
         except Exception:
             pass
 
